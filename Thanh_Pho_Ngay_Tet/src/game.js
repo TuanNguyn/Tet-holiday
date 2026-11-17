@@ -1,5 +1,7 @@
-import {Renderer,clamp,mix,color} from './engine.js';
-import {CanvasRenderer} from './software.js';
+import {Renderer,clamp,mix,color} from './core/engine.js';
+import {CanvasRenderer} from './core/software.js';
+import {loadColladaCity} from './maps/collada-city.js';
+import {loadGeography,importGeography,buildGeographicCity,mapBounds,waterAt,drawGeography} from './maps/geography.js';
 import {buildOutside,buildInside,avatar,positionAvatar,homes,landmarks,horizontalRoads,verticalRoads} from './world.js';
 
 const $=id=>document.getElementById(id);
@@ -92,7 +94,7 @@ function visit(target) {
   });
 }
 function leave(){
-  startTransition('Phố Tết',()=>{
+  startTransition(city.geography?'Phan Rang–Tháp Chàm':'Phố Tết',()=>{
     home=null;
     scene=city;
     Object.assign(player,{x:returnPoint.x,z:returnPoint.z,angle:returnPoint.angle});
@@ -167,6 +169,11 @@ function actionText(item){
 
 function locationName(){
   if(home)return home.house;
+  if(city.modelCity)return 'Phan Rang–Tháp Chàm · mô hình 3D';
+  if(city.geography){
+    const closest=city.landmarks.reduce((best,p)=>Math.hypot(p.x-player.x,p.z-player.z)<Math.hypot(best.x-player.x,best.z-player.z)?p:best,city.landmarks[0]);
+    return Math.hypot(closest.x-player.x,closest.z-player.z)<25?closest.name:'Phan Rang–Tháp Chàm';
+  }
   const {x,z}=player;
   if(z>38&&x>-5)return 'Khu Vườn Xuân';
   if(x>44&&z<-44)return 'Bến Cảng';
@@ -231,9 +238,18 @@ function blocked(x,z){
   const pad=.48;
   if(home&&(x< -10.66||x>10.66||z< -8.22||z>8.35))return true;
   if(!home){
+    if(city.modelCity){
+      const next=city.surface(x,z),current=city.surface(player.x,player.z);
+      return !next||next.water||Math.abs(next.y-(current?.y||0))>.65;
+    }
+    if(city.geography){
+      const [west,east,north,south]=mapBounds;
+      if(x<west+1||x>east-1||z<north+1||z>south-1||waterAt(city.geography,x,z))return true;
+    }else{
     if(x< -142||z< -151||z>92)return true;
     const dock=(Math.abs(z+57.6)<3.12&&x<84.4)||(Math.abs(z+70.6)<3.12&&x<80.4);
     if(x>55.9&&!dock)return true;
+    }
   }
   return scene.collisions.some(obstacle=>
     Math.abs(x-obstacle.x)<obstacle.w/2+pad&&Math.abs(z-obstacle.z)<obstacle.d/2+pad);
@@ -285,7 +301,8 @@ function cameraPose(dt){
       }
     }
   }
-  return {eye,target};
+    if(!home&&city.modelCity){const y=city.surface(player.x,player.z)?.y||0;eye[1]+=y;target[1]+=y;}
+    return {eye,target};
 }
 
 function skyState(dt){
@@ -339,7 +356,7 @@ function drawRain(){
 
 function drawMap(surface,large){
   const ctx=surface.getContext('2d'),w=surface.width,h=surface.height;
-  const bounds=large?[-148,108,-154,94]:[-89,86,-92,77];
+  const bounds=city.modelCity?city.bounds:city.geography?mapBounds:large?[-148,108,-154,94]:[-89,86,-92,77];
   const X=x=>(x-bounds[0])/(bounds[1]-bounds[0])*w;
   const Z=z=>(z-bounds[2])/(bounds[3]-bounds[2])*h;
   const rectangle=(x,z,wx,dz,tint)=>{
@@ -349,6 +366,7 @@ function drawMap(surface,large){
     ctx.beginPath();ctx.strokeStyle=tint;ctx.lineWidth=width;
     ctx.moveTo(X(x1),Z(z1));ctx.lineTo(X(x2),Z(z2));ctx.stroke();
   };
+  if(city.modelCity){ctx.drawImage(city.map,0,0,w,h);}else if(city.geography){drawGeography(ctx,city.geography,X,Z,large);}else{
   ctx.fillStyle='#a4d4dc';ctx.fillRect(0,0,w,h);
   for(let i=0;i<21;i++){
     const x=64+(i*19)%45,z=-150+(i*43)%244;
@@ -370,15 +388,17 @@ function drawMap(surface,large){
   }
   rectangle(43,-61,42,7,'#c1a188');
   rectangle(40,-74,41,7,'#c1a188');
+  }
   if(!visits.has('mai')&&!home){
     ctx.setLineDash(large?[6,6]:[4,3]);
     line(clamp(player.x,-146,84),player.z,homes[0].x,homes[0].z,'#bd765b',large?2.5:1.4);
     ctx.setLineDash([]);
   }
-  for(const l of landmarks){
+  for(const l of city.landmarks||landmarks){
     const label=large?l.name:l.short;
     const x=X(l.x),z=Z(l.z-(large?4:2));
-    ctx.font='800 '+(large?22:15)+'px Arial';
+    if(city.geography&&!large)continue;
+    ctx.font='800 '+(large?(city.geography?13:22):15)+'px Arial';
     ctx.textAlign='center';
     const width=ctx.measureText(label).width+(large?15:8);
     ctx.fillStyle='#fff4da';
@@ -413,7 +433,7 @@ function drawMarker(){
   const marker=$('actor-marker');
   const item=projectedMarker;
   if(!item){marker.hidden=true;return;}
-  const projected=renderer.project(item.x,item.y,item.z);
+  const projected=renderer.project(item.x,item.y+(!home&&city.modelCity?(city.surface(item.x,item.z)?.y||0):0),item.z);
   if(!projected){marker.hidden=true;return;}
   const visited=visits.has(item.id)||item.type==='item'&&finds.has(home?.id);
   const key=item.label+visited;
@@ -438,6 +458,7 @@ function actorFrames(moving){
       result.push(...positionAvatar({...person,angle,phase:i},characters[person.id],visualTime,false));
     }
   }
+  if(!home&&city.modelCity)for(const part of result)part.y=(part.y||0)+(city.surface(part.x,part.z)?.y||0);
   return result;
 }
 function frame(now){
@@ -581,10 +602,50 @@ function showError(message){
   $('loading').hidden=false;
 }
 
+$('retry-map').addEventListener('click',()=>location.reload());
+$('import-map').addEventListener('change',async event=>{
+  const file=event.target.files[0];
+  if(!file)return;
+  try{
+    importGeography(await file.text());
+    const url=new URL(location.href);url.searchParams.delete('demo');url.searchParams.set('source','osm');location.replace(url.href);
+  }catch(error){$('import-map-error').textContent=error.message;event.target.value='';}
+});
+
 try{
+  $('loading').hidden=false;
+  $('loading-title').textContent='Đang tải bản đồ Phan Rang–Tháp Chàm…';
+  $('loading-progress').style.width='20%';
+  const demo=new URLSearchParams(location.search).get('demo')==='1';
+  const useOsm=new URLSearchParams(location.search).get('source')==='osm';
+  const geography=!demo&&useOsm?await loadGeography():null;
+  if(!geography&&!demo&&useOsm){
+    $('map-load-actions').hidden=false;
+    throw new Error('Chưa có dữ liệu Phan Rang–Tháp Chàm. Thử tải lại hoặc nhập tệp bản đồ OSM.');
+  }
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer=gl?new Renderer(canvas,gl):new CanvasRenderer(canvas);
-  city=buildOutside(renderer);
+  city=!demo&&!useOsm?await loadColladaCity(renderer,homes):geography?buildGeographicCity(renderer,geography,homes):buildOutside(renderer);
+  if(geography||city.modelCity){
+    Object.assign(player,city.spawn);Object.assign(camera,{x:player.x,z:player.z});
+    $('map-title').textContent='Phan Rang–Tháp Chàm';
+    $('map-data-status').textContent='Đường, sông và bờ biển: OpenStreetMap. Tỷ lệ 1 đơn vị = 20 m; nhà chúc Tết và công trình trang trí là hư cấu.';
+    $('map-source').hidden=false;
+    if(city.modelCity){
+      $('map-data-status').textContent='Mô hình Phan Rang–Tháp Chàm do bạn cung cấp · '+city.triangleCount.toLocaleString('vi')+' tam giác. Công trình theo mô hình tác giả; điểm chúc Tết là hư cấu.';
+      $('map-source').replaceChildren();
+      const source=document.createElement('a');source.href='https://3dwarehouse.sketchup.com/model/35598de9-1ff4-4f83-a6ce-90f6f06a67da';source.textContent='Nguồn: Saigon 3D City / 3D Warehouse';source.target='_blank';source.rel='noopener noreferrer';$('map-source').append(source);
+    }
+    $('quest-detail').textContent='Tìm Bà Mai tại điểm chúc Tết gần vị trí xuất phát.';
+    questChain[0].detail='Tìm Bà Mai tại điểm chúc Tết gần vị trí xuất phát.';
+    questChain[1].detail='Mở bản đồ và tìm điểm chúc Tết của Ông Phúc.';
+    questChain[2].title='Ghé thăm Cô Lan';questChain[2].detail='Mở bản đồ và tìm điểm chúc Tết của Cô Lan.';
+    questChain[3].detail='Mở bản đồ và tìm điểm chúc Tết của Chú Tuấn.';
+  }else{
+    $('map-data-status').textContent='Bạn đã chọn map thử nghiệm cũ. Đây không phải bản đồ Phan Rang–Tháp Chàm.';
+    $('place').lastElementChild.textContent='MAP THỬ NGHIỆM';
+    tell('Map thử nghiệm — không phải Phan Rang–Tháp Chàm.');
+  }
   scene=city;
   for(const house of homes)interiorScenes.set(house.id,buildInside(renderer,house));
   playerModel=avatar(renderer,'d36d5a','f3ca79');
@@ -594,8 +655,10 @@ try{
     showError('Đồ họa 3D bị gián đoạn. Hãy tải lại trang để chơi tiếp.');
   });
   bindControls();
+  $('loading').hidden=true;
   animation=requestAnimationFrame(frame);
 }catch(error){
   console.error(error);
-  showError('Không mở được bản đồ. Hãy tải lại trang để thử lại.');
+  $('map-load-actions').hidden=false;
+  showError(error.message||'Không mở được bản đồ. Hãy tải lại trang để thử lại.');
 }

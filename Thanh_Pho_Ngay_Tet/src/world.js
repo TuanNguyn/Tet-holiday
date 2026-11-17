@@ -1,4 +1,4 @@
-import {Mesh} from './engine.js';
+import {Mesh} from './core/engine.js';
 
 export const horizontalRoads = [-130,-90,-49,-12,35,75];
 export const verticalRoads = [-103,-63,-31,25,40];

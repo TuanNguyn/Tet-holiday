@@ -11,8 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Phố Tết">
-<link rel="stylesheet" href="./style.css">
-<script type="module" src="./game.js"></script>
+<link rel="stylesheet" href="./styles/style.css">
+<script type="module" src="./src/game.js"></script>
 <script>
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
@@ -81,7 +81,7 @@ if('serviceWorker' in navigator){
     <button class="paper action" id="action" type="button" hidden><kbd>E</kbd><span id="action-label">Chúc Tết</span><svg><use href="#arrow"/></svg></button>
 
     <aside class="paper quest" aria-label="Tiến độ chuyến đi">
-      <div class="quest-overline"><svg><use href="#flower"/></svg><span>CHUYẾN ĐI ĐẦU NĂM</span><span class="counter" id="quest-count">0 / 2</span></div>
+      <div class="quest-overline"><svg><use href="#flower"/></svg><span>CHUYẾN ĐI ĐẦU NĂM</span><span class="counter" id="quest-count">0 / 4</span></div>
       <h2 id="quest-title">Ghé nhà chúc Tết</h2>
       <p id="quest-detail">Tìm Bà Mai trước cửa nhà, ở góc tây quảng trường.</p>
       <div class="quest-track"><span id="quest-fill"></span></div>
@@ -110,6 +110,8 @@ if('serviceWorker' in navigator){
   <dialog class="paper dialog map-dialog" id="city-map" aria-labelledby="map-title">
     <header class="dialog-heading"><div><p class="eyebrow">THÀNH PHỐ NGÀY TẾT</p><h2 id="map-title">Bản đồ thành phố</h2></div><button class="icon-button close" type="button" aria-label="Đóng bản đồ"><svg><use href="#close"/></svg></button></header>
     <canvas id="large-map" width="1000" height="700" aria-hidden="true"></canvas>
+    <p id="map-data-status" role="status">Đang kiểm tra dữ liệu bản đồ…</p>
+    <p id="map-source" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · ODbL · Bắc ở phía trên</p>
     <div class="map-legend"><span><i class="you"></i> Vị trí của bạn</span><span><i class="home"></i> Nhà có thể ghé</span><span><i class="visited"></i> Đã ghé thăm</span></div>
   </dialog>
 
@@ -129,6 +131,16 @@ if('serviceWorker' in navigator){
       <p class="eyebrow">THÀNH PHỐ NGÀY TẾT</p>
       <strong id="loading-title">Đang mở thành phố…</strong>
       <span class="loading-track"><span id="loading-progress"></span></span>
+      <section id="map-load-actions" hidden aria-label="Nạp dữ liệu bản đồ">
+        <p>Game chưa mở bản đồ Phan Rang. Không tự thay bằng map giả lập.</p>
+        <button id="retry-map" class="primary" type="button">Thử tải lại</button>
+        <p><label for="import-map">Nhập dữ liệu thật (.osm, .xml hoặc Overpass JSON)</label></p>
+        <input id="import-map" type="file" accept=".osm,.xml,.json,application/json,text/xml,application/xml">
+        <p id="import-map-error" role="alert"></p>
+        <p>Cần có đường, sông và bờ biển trong vùng Phan Rang–Tháp Chàm.</p>
+        <p><a href="https://www.openstreetmap.org/export#map=13/11.58/109.00" target="_blank" rel="noopener noreferrer">Mở OpenStreetMap để xuất dữ liệu</a></p>
+        <a href="?demo=1">Chơi map thử nghiệm cũ (không phải Phan Rang)</a>
+      </section>
     </div>
   </div>
   <noscript><div class="loading">Hãy bật JavaScript để chơi Thành Phố Ngày Tết.</div></noscript>

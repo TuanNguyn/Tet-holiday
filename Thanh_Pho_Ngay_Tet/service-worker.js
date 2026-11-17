@@ -1,13 +1,16 @@
 // Service Worker — Thành Phố Ngày Tết
-const CACHE = 'thanh-pho-ngay-tet-v1';
+const CACHE = 'thanh-pho-ngay-tet-v5';
 const ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './game.js',
-  './engine.js',
-  './software.js',
-  './world.js',
+  './styles/style.css',
+  './src/game.js',
+  './src/maps/geography.js',
+  './src/maps/collada-city.js',
+  './assets/models/phan-rang.dae',
+  './src/core/engine.js',
+  './src/core/software.js',
+  './src/world.js',
   './data/homes.json',
   './data/quests.json',
   './manifest.json'
@@ -29,6 +32,7 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  if(event.request.method!=='GET'||new URL(event.request.url).origin!==self.location.origin)return;
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;
