@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b5dce9">
+<meta name="description" content="Khám phá thành phố ven biển, dạo Phố Tết và ghé nhà chúc năm mới trong bản chơi thử 3D.">
+<title>Thành Phố Ngày Tết</title>
+<link rel="manifest" href="./manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Phố Tết">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./game.js"></script>
+<script>
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{
+    navigator.serviceWorker.register('./service-worker.js')
+      .catch(e=>console.warn('SW registration failed:',e));
+  });
+}
+</script>
+</head>
+<body>
+<svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="flower" viewBox="0 0 36 36"><path fill="currentColor" stroke="none" d="M18 4c4.3-3.2 9-.8 9 3.9 5.2-.8 9 2.9 7 7.5-.6 1.5-1.8 2.5-3 3.2 3.1 4.1.8 9-4.1 9.5-1.4.1-2.8-.2-4-.8-1.7 5.2-7.4 6-10.4 2.2-.8-1-1.2-2.2-1.3-3.3-5 1.3-9-2.7-7.4-7.2.5-1.3 1.4-2.4 2.5-3.2-3.4-4.1-1-9.2 3.8-9.6 1.5-.1 2.9.3 4 1.2.6-1.4 1.8-2.6 3.9-3.4z"/><circle cx="18.5" cy="17.5" r="4" fill="#fff6d6" stroke="none"/><circle cx="18.5" cy="17.5" r="1.6" fill="#be6e46" stroke="none"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.1"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.1"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20.6 14A8.5 8.5 0 0 1 10 3.4 8.5 8.5 0 1 0 20.6 14Z"/><path d="M17 3v5m-2.5-2.5h5"/></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M5.5 17.5a4.5 4.5 0 1 1 1.1-8.9A5.6 5.6 0 0 1 17.4 10 3.8 3.8 0 1 1 18 17.5z"/></symbol>
+  <symbol id="rain" viewBox="0 0 24 24"><path d="M5.5 15a3.5 3.5 0 1 1 1-6.8 5.5 5.5 0 0 1 10.8 1.2 2.9 2.9 0 1 1 .5 5.6M8 14l-2 4m6-3-2 4m6-4-2 4"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="door" viewBox="0 0 24 24"><path d="M4 21h16M7 21V4h10v17m-3.3-8h.2"/></symbol>
+  <symbol id="mouse" viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="6"/><path d="M12 6v4"/></symbol>
+  <symbol id="help-icon" viewBox="0 0 24 24"><path d="M9.2 8.3a2.9 2.9 0 0 1 5.8.3c0 2.4-3 2.5-3 5m0 3.4h.01"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+</svg>
+<main id="game" aria-label="Thành Phố Ngày Tết">
+  <canvas id="world" aria-label="Thành phố ven biển 3D"></canvas>
+  <canvas id="rain-fx" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="hud">
+    <header class="brand paper">
+      <div class="brand-mark"><svg><use href="#flower"/></svg></div>
+      <div><h1>Thành Phố Ngày Tết</h1><p>BẢN CHƠI THỬ <span></span> XUÂN VEN BIỂN</p></div>
+    </header>
+    <div class="place paper" id="place"><svg><use href="#pin"/></svg><span>Quảng trường Xuân</span></div>
+    <div class="climate">
+      <button class="paper climate-button" id="climate-button" type="button" aria-expanded="false" aria-controls="climate-menu">
+        <svg class="weather-symbol"><use id="weather-icon" href="#sun"/></svg>
+        <span class="time-group"><strong id="time">08:30</strong><span id="phase">Buổi sáng</span></span>
+        <span class="weather-name" id="weather-name">Nắng nhẹ</span><svg class="chevron"><use href="#chevron"/></svg>
+      </button>
+      <section class="paper climate-menu" id="climate-menu" hidden aria-label="Điều chỉnh thời gian và thời tiết">
+        <h2>Giờ trong game</h2>
+        <div class="options" id="phase-buttons">
+          <button data-hours="6" type="button">Bình minh</button><button data-hours="12" type="button">Ban ngày</button>
+          <button data-hours="18" type="button">Hoàng hôn</button><button data-hours="22" type="button">Ban đêm</button>
+        </div>
+        <input id="clock-slider" type="range" min="0" max="1439" value="510" aria-label="Chỉnh đồng hồ 24 giờ">
+        <h2>Thời tiết</h2>
+        <div class="options weather-options" id="weather-buttons">
+          <button data-weather="auto" type="button" aria-pressed="true">Tự đổi</button><button data-weather="sun" type="button">Nắng</button>
+          <button data-weather="cloud" type="button">Mây</button><button data-weather="rain" type="button">Mưa</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="actor-marker" id="actor-marker" aria-hidden="true" hidden></div>
+    <button class="paper map-card" id="map-button" type="button" aria-label="Mở bản đồ thành phố" aria-haspopup="dialog">
+      <div class="map-heading"><span><svg><use href="#map"/></svg>Bản đồ</span><svg class="map-expand"><use href="#expand"/></svg></div>
+      <canvas id="mini-map" width="400" height="300" aria-hidden="true"></canvas>
+      <div class="map-bottom"><span><i></i> Vị trí của bạn</span><kbd>M</kbd></div>
+    </button>
+
+    <button class="paper action" id="action" type="button" hidden><kbd>E</kbd><span id="action-label">Chúc Tết</span><svg><use href="#arrow"/></svg></button>
+
+    <aside class="paper quest" aria-label="Tiến độ chuyến đi">
+      <div class="quest-overline"><svg><use href="#flower"/></svg><span>CHUYẾN ĐI ĐẦU NĂM</span><span class="counter" id="quest-count">0 / 2</span></div>
+      <h2 id="quest-title">Ghé nhà chúc Tết</h2>
+      <p id="quest-detail">Tìm Bà Mai trước cửa nhà, ở góc tây quảng trường.</p>
+      <div class="quest-track"><span id="quest-fill"></span></div>
+    </aside>
+
+    <nav class="controls" aria-label="Điều khiển">
+      <span class="shortcut"><kbd>W A S D</kbd> Đi bộ</span>
+      <span class="shortcut"><svg><use href="#mouse"/></svg> Kéo để xoay</span>
+      <span class="shortcut"><kbd>E</kbd> Tương tác</span>
+      <button id="help-button" type="button" aria-label="Hướng dẫn điều khiển" aria-haspopup="dialog"><svg><use href="#help-icon"/></svg></button>
+    </nav>
+    <div class="joystick" id="joystick" aria-label="Cần điều khiển cảm ứng" hidden><span id="stick"></span></div>
+    <div class="notice" id="notice" role="status" hidden></div>
+  </div>
+
+  <dialog class="paper dialog conversation" id="conversation" aria-labelledby="speaker">
+    <div class="conversation-top">
+      <div class="speaker-icon"><svg><use href="#flower"/></svg></div>
+      <div><p class="eyebrow" id="conversation-place"></p><h2 id="speaker"></h2></div>
+      <button class="icon-button close" type="button" aria-label="Đóng hội thoại"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="dialogue" id="dialogue-lines"></div>
+    <div class="conversation-actions"><button class="quiet-button close" type="button">Đóng</button><button class="primary" id="dialog-action" type="button"></button></div>
+  </dialog>
+
+  <dialog class="paper dialog map-dialog" id="city-map" aria-labelledby="map-title">
+    <header class="dialog-heading"><div><p class="eyebrow">THÀNH PHỐ NGÀY TẾT</p><h2 id="map-title">Bản đồ thành phố</h2></div><button class="icon-button close" type="button" aria-label="Đóng bản đồ"><svg><use href="#close"/></svg></button></header>
+    <canvas id="large-map" width="1000" height="700" aria-hidden="true"></canvas>
+    <div class="map-legend"><span><i class="you"></i> Vị trí của bạn</span><span><i class="home"></i> Nhà có thể ghé</span><span><i class="visited"></i> Đã ghé thăm</span></div>
+  </dialog>
+
+  <dialog class="paper dialog help-dialog" id="help" aria-labelledby="help-title">
+    <header class="dialog-heading"><h2 id="help-title">Cách điều khiển</h2><button class="icon-button close" type="button" aria-label="Đóng hướng dẫn"><svg><use href="#close"/></svg></button></header>
+    <dl><div><dt>Đi bộ</dt><dd>W A S D, phím mũi tên hoặc cần cảm ứng</dd></div>
+      <div><dt>Xoay và đổi góc nhìn</dt><dd>Giữ chuột trái hoặc phải rồi kéo trên bản đồ 3D. Trên điện thoại, kéo bằng một ngón.</dd></div>
+      <div><dt>Thu phóng</dt><dd>Cuộn chuột hoặc chụm hai ngón.</dd></div>
+      <div><dt>Tương tác</dt><dd>Đến gần NPC, vật phẩm hoặc cửa rồi nhấn E hoặc chạm nút hiện ra.</dd></div>
+      <div><dt>Bản đồ</dt><dd>Nhấn M hoặc bấm bản đồ nhỏ.</dd></div>
+      <div><dt>Giờ và thời tiết</dt><dd>Bấm đồng hồ ở góc trên bên phải.</dd></div></dl>
+  </dialog>
+
+  <div class="loading" id="loading" role="status" hidden>
+    <div class="loading-inner">
+      <svg><use href="#flower"/></svg>
+      <p class="eyebrow">THÀNH PHỐ NGÀY TẾT</p>
+      <strong id="loading-title">Đang mở thành phố…</strong>
+      <span class="loading-track"><span id="loading-progress"></span></span>
+    </div>
+  </div>
+  <noscript><div class="loading">Hãy bật JavaScript để chơi Thành Phố Ngày Tết.</div></noscript>
+</main>
+</body>
+</html>

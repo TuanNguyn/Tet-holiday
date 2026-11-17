@@ -1,0 +1,42 @@
+[
+  {
+    "id": "first_greet",
+    "title": "Ghé nhà chúc Tết",
+    "detail": "Tìm Bà Mai trước cửa nhà, ở góc tây quảng trường.",
+    "requires": [],
+    "completeWhen": { "visited": ["mai"] },
+    "reward": "Phong bì đỏ từ Bà Mai"
+  },
+  {
+    "id": "west_quarter",
+    "title": "Khám phá Phố Tết",
+    "detail": "Qua Phố Tết về phía tây để tìm nhà Ông Phúc.",
+    "requires": ["first_greet"],
+    "completeWhen": { "visited": ["phuc"] },
+    "reward": "Phong bì đỏ từ Ông Phúc"
+  },
+  {
+    "id": "park_visit",
+    "title": "Thăm Công Viên Sông Xanh",
+    "detail": "Tìm nhà Cô Lan gần Công Viên Sông Xanh.",
+    "requires": ["first_greet"],
+    "completeWhen": { "visited": ["lan"] },
+    "reward": "Phong bì đỏ từ Cô Lan"
+  },
+  {
+    "id": "old_town",
+    "title": "Ghé nhà Chú Tuấn",
+    "detail": "Tìm nhà Chú Tuấn ở khu phố cũ phía tây.",
+    "requires": ["west_quarter"],
+    "completeWhen": { "visited": ["tuan"] },
+    "reward": "Câu đối đỏ từ Chú Tuấn"
+  },
+  {
+    "id": "full_tour",
+    "title": "Một vòng chúc Tết",
+    "detail": "Ghé thăm cả bốn nhà trong xóm.",
+    "requires": ["first_greet", "west_quarter", "park_visit", "old_town"],
+    "completeWhen": { "visited": ["mai", "phuc", "lan", "tuan"] },
+    "reward": "Huy hiệu Người Chúc Tết Giỏi"
+  }
+]

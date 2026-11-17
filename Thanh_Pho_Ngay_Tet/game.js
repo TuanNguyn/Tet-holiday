@@ -1,0 +1,601 @@
+import {Renderer,clamp,mix,color} from './engine.js';
+import {CanvasRenderer} from './software.js';
+import {buildOutside,buildInside,avatar,positionAvatar,homes,landmarks,horizontalRoads,verticalRoads} from './world.js';
+
+const $=id=>document.getElementById(id);
+const canvas=$('world');
+const timeFormat=new Intl.NumberFormat('en',{minimumIntegerDigits:2,useGrouping:false});
+const rainCanvas=$('rain-fx');
+const rainContext=rainCanvas.getContext('2d');
+const dialogs=[$('conversation'),$('city-map'),$('help')];
+const touch=matchMedia('(pointer: coarse)');
+const spawn={x:1.9,z:22,angle:-.35};
+const outdoorView={yaw:.18,pitch:.30,distance:42};
+const insideView={yaw:0,pitch:.72,distance:19};
+const player={...spawn,phase:1.4};
+const camera={...outdoorView,x:spawn.x,z:spawn.z};
+const keys=new Set();
+const joystick={x:0,z:0,pointer:null};
+const pointers=new Map();
+const greetings=new Set(), visits=new Set(), finds=new Set();
+const interiorScenes=new Map();
+const weatherNames={sun:'Nắng nhẹ',cloud:'Nhiều mây',rain:'Mưa xuân'};
+const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
+let renderer, city, playerModel, characters;
+let scene, home=null, returnPoint=null, transition=null, dialogCallback=null, nearby=null, noticeTimer;
+let gameMinute=510, weatherMode='auto', wet=0,lastFrame=0,visualTime=0,lastMinimap=0,animation;
+let markersText='', projectedMarker=null;
+
+function uiText(el,text) {
+  if(el.textContent!==text)el.textContent=text;
+}
+function tell(text) {
+  const el=$('notice');
+  el.textContent=text;
+  el.hidden=false;
+  clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(()=>el.hidden=true,3000);
+}
+function setClimate(open) {
+  $('climate-menu').hidden=!open;
+  $('climate-button').setAttribute('aria-expanded',String(open));
+}
+function activeDialog(){return dialogs.find(dialog=>dialog.open);}
+function resetInput(){
+  keys.clear();
+  joystick.x=joystick.z=0;
+  joystick.pointer=null;
+  $('stick').style.transform='';
+  pointers.clear();
+  canvas.classList.remove('dragging');
+}
+function openDialog(dialog){
+  if(activeDialog()||transition)return;
+  setClimate(false);
+  resetInput();
+  dialog.showModal();
+}
+function showDialogue(place,speaker,lines,label,callback){
+  $('conversation-place').textContent=place;
+  $('speaker').textContent=speaker;
+  $('dialogue-lines').replaceChildren(...lines.map((line,i)=>{
+    const p=document.createElement('p');
+    if(lines.length>1&&i===0)p.className='player-line';
+    p.textContent=line;
+    return p;
+  }));
+  $('dialog-action').textContent=label;
+  dialogCallback=callback;
+  openDialog($('conversation'));
+  $('dialog-action').focus();
+}
+function replaceDialogue(lines,label,callback){
+  const container=$('dialogue-lines');
+  container.replaceChildren(...lines.map((line,i)=>{
+    const p=document.createElement('p');
+    p.className=i===0?'player-line':'';
+    p.textContent=line;
+    return p;
+  }));
+  $('dialog-action').textContent=label;
+  dialogCallback=callback;
+}
+function visit(target) {
+  returnPoint={x:player.x,z:player.z,angle:player.angle,yaw:camera.yaw,pitch:camera.pitch,distance:camera.distance};
+  startTransition(target.house,()=>{
+    home=target;
+    scene=interiorScenes.get(target.id);
+    visits.add(target.id);
+    Object.assign(player,{x:2.7,z:5.8,angle:0});
+    Object.assign(camera,insideView,{x:player.x,z:player.z});
+    tell('Dạo quanh nhà và đến gần đồ vật để xem.');
+  });
+}
+function leave(){
+  startTransition('Phố Tết',()=>{
+    home=null;
+    scene=city;
+    Object.assign(player,{x:returnPoint.x,z:returnPoint.z,angle:returnPoint.angle});
+    Object.assign(camera,{x:player.x,z:player.z,yaw:returnPoint.yaw,pitch:returnPoint.pitch,distance:returnPoint.distance});
+    tell('Bạn đã trở lại đường phố.');
+  });
+}
+function startTransition(label,arrive){
+  activeDialog()?.close();
+  setClimate(false);
+  resetInput();
+  $('notice').hidden=true;
+  $('loading-title').textContent='Đang đến '+label+'…';
+  $('loading-progress').style.width='0%';
+  $('loading').hidden=false;
+  transition={elapsed:0,arrive};
+}
+function greet(target){
+  const invitation=()=>visit(target);
+  if(greetings.has(target.id)){
+    showDialogue(target.house.toLocaleUpperCase('vi'),target.name,[target.welcome],'Vào nhà',invitation);
+    return;
+  }
+  showDialogue(target.house.toLocaleUpperCase('vi'),target.name,['Chào con! Năm mới tới rồi, con ghé chúc Tết à?'],'Chúc Tết',()=>{
+    greetings.add(target.id);
+    replaceDialogue([target.greeting,target.welcome],'Vào nhà',invitation);
+  });
+}
+function reveal(item){
+  finds.add(home.id);
+  showDialogue(home.house.toLocaleUpperCase('vi'),item.label,[home.discovered],'Xong',()=>$('conversation').close());
+}
+
+const insideNpc={x:4.74,z:-3.35,y:2.88,type:'host'};
+const exit={x:0,z:8.13,y:.79,label:'Ra đường',type:'exit'};
+function currentPoints() {
+  if(!home)return homes.map(h=>({...h,y:2.97,label:h.name,type:'greet'}));
+  const objectPos={
+    mai:{x:-.52,z:2.65,y:1.72},
+    lan:{x:-.52,z:2.65,y:1.72},
+    phuc:{x:-8.45,z:4.8,y:3.47},
+    tuan:{x:-8.45,z:4.8,y:3.47}
+  };
+  const object=objectPos[home.id]||{x:-.52,z:2.65,y:1.72};
+  return [{...insideNpc,label:home.name},{...object,label:home.object,type:'item'},exit];
+}
+function nearestPoint() {
+  let best=null, bestDist=Infinity;
+  for(const item of currentPoints()){
+    const distance=Math.hypot(item.x-player.x,item.z-player.z);
+    if(distance<bestDist){best=item;bestDist=distance;}
+  }
+  return {best,bestDist};
+}
+function interact() {
+  if(!nearby||activeDialog()||transition)return;
+  const item=nearby;
+  if(item.type==='greet')greet(item);
+  if(item.type==='exit')leave();
+  if(item.type==='item')reveal(item);
+  if(item.type==='host'){
+    showDialogue(home.house.toLocaleUpperCase('vi'),home.name,[home.inside],'Xong',()=>$('conversation').close());
+  }
+}
+const itemName=label=>label[0].toLocaleLowerCase('vi')+label.slice(1);
+function actionText(item){
+  if(item.type==='greet')return (greetings.has(item.id)?'Ghé lại nhà ':'Chúc Tết ')+item.name;
+  if(item.type==='host')return 'Trò chuyện với '+item.label;
+  if(item.type==='item')return (finds.has(home.id)?'Xem lại ':'Xem ')+itemName(item.label);
+  return 'Ra đường';
+}
+
+function locationName(){
+  if(home)return home.house;
+  const {x,z}=player;
+  if(z>38&&x>-5)return 'Khu Vườn Xuân';
+  if(x>44&&z<-44)return 'Bến Cảng';
+  if(x>44)return 'Bãi Biển';
+  if(x>31)return 'Đường Ven Biển';
+  if(z<-28&&x>-83)return 'Khu Cao Tầng';
+  if(z>38&&x<-30)return 'Công viên Sông Xanh';
+  if(x<-22)return 'Phố Tết';
+  return 'Quảng trường Xuân';
+}
+const questChain = [
+  {id:'first_greet',title:'Ghé nhà chúc Tết',requires:[],
+    detail:'Tìm Bà Mai trước cửa nhà, ở góc tây quảng trường.',
+    done: ()=>visits.has('mai')},
+  {id:'west_quarter',title:'Khám phá Phố Tết',requires:['first_greet'],
+    detail:'Qua Phố Tết về phía tây để tìm nhà Ông Phúc.',
+    done: ()=>visits.has('phuc')},
+  {id:'park_visit',title:'Thăm Công Viên Sông Xanh',requires:['first_greet'],
+    detail:'Tìm nhà Cô Lan gần Công Viên Sông Xanh.',
+    done: ()=>visits.has('lan')},
+  {id:'old_town',title:'Ghé nhà Chú Tuấn',requires:['west_quarter'],
+    detail:'Tìm nhà Chú Tuấn ở khu phố cũ phía tây.',
+    done: ()=>visits.has('tuan')},
+  {id:'full_tour',title:'Một vòng chúc Tết',requires:['first_greet','west_quarter','park_visit','old_town'],
+    detail:'Ghé thăm cả bốn nhà trong xóm.',
+    done: ()=>visits.size>=homes.length},
+];
+function completedQuests(){return new Set(questChain.filter(q=>q.done()).map(q=>q.id));}
+function activeQuest(){
+  const done=completedQuests();
+  return questChain.find(q=>!q.done()&&q.requires.every(r=>done.has(r)))||null;
+}
+function updateQuest() {
+  uiText($('place').lastElementChild,locationName());
+  uiText($('quest-count'),visits.size+' / '+homes.length);
+  $('quest-fill').style.width=(visits.size/homes.length*100)+'%';
+  if(home){
+    uiText($('quest-title'),'Ghé '+home.house.replace('Nhà ','nhà '));
+    uiText($('quest-detail'),finds.has(home.id)?'Ra cửa khi bạn muốn trở lại phố.':'Thử trò chuyện với '+home.name+' hoặc khám phá '+itemName(home.object)+'.');
+    return;
+  }
+  const quest=activeQuest();
+  if(!quest){
+    uiText($('quest-title'),'Một vòng chúc Tết');
+    uiText($('quest-detail'),'Bạn đã ghé cả bốn nhà. Hãy dạo bãi biển và bến cảng!');
+  } else {
+    uiText($('quest-title'),quest.title);
+    uiText($('quest-detail'),quest.detail);
+  }
+}
+function updateAction(){
+  const {best,bestDist}=nearestPoint();
+  const reach=home ? 2.85 : 3.5;
+  nearby=bestDist<reach?best:null;
+  $('action').hidden=!nearby||!!transition;
+  if(nearby)uiText($('action-label'),actionText(nearby));
+  const range=home?9.5:36;
+  projectedMarker=bestDist<range&&!transition?best:null;
+}
+
+function blocked(x,z){
+  const pad=.48;
+  if(home&&(x< -10.66||x>10.66||z< -8.22||z>8.35))return true;
+  if(!home){
+    if(x< -142||z< -151||z>92)return true;
+    const dock=(Math.abs(z+57.6)<3.12&&x<84.4)||(Math.abs(z+70.6)<3.12&&x<80.4);
+    if(x>55.9&&!dock)return true;
+  }
+  return scene.collisions.some(obstacle=>
+    Math.abs(x-obstacle.x)<obstacle.w/2+pad&&Math.abs(z-obstacle.z)<obstacle.d/2+pad);
+}
+function move(dt){
+  if(activeDialog()||transition)return false;
+  let x=joystick.x,z=joystick.z;
+  if(keys.has('KeyW')||keys.has('ArrowUp'))z-=1;
+  if(keys.has('KeyS')||keys.has('ArrowDown'))z+=1;
+  if(keys.has('KeyA')||keys.has('ArrowLeft'))x-=1;
+  if(keys.has('KeyD')||keys.has('ArrowRight'))x+=1;
+  const vectorLength=Math.hypot(x,z);
+  if(vectorLength<.05)return false;
+  const dx=(Math.cos(camera.yaw)*x-Math.sin(camera.yaw)*z)/Math.max(vectorLength,1);
+  const dz=(Math.sin(camera.yaw)*x+Math.cos(camera.yaw)*z)/Math.max(vectorLength,1);
+  const speed=home ? 6.3 : keys.has('ShiftLeft')||keys.has('ShiftRight') ? 20.2 : 12.3;
+  const oldX=player.x,oldZ=player.z;
+  const steps=Math.max(1,Math.ceil(dt/.039)), stepSize=speed*dt/steps;
+  for(let i=0;i<steps;i++){
+    const nx=player.x+dx*stepSize,nz=player.z+dz*stepSize;
+    if(!blocked(nx,player.z))player.x=nx;
+    if(!blocked(player.x,nz))player.z=nz;
+  }
+  const aim=Math.atan2(-dx,-dz);
+  player.angle+=Math.atan2(Math.sin(aim-player.angle),Math.cos(aim-player.angle))*Math.min(1,dt*16);
+  return Math.hypot(player.x-oldX,player.z-oldZ)>.008;
+}
+function cameraPose(dt){
+  const follow=1-Math.exp(-dt*7.5);
+  camera.x=mix(camera.x,player.x,follow);
+  camera.z=mix(camera.z,player.z,follow);
+  const sin=Math.sin(camera.yaw),cos=Math.cos(camera.yaw),dist=camera.distance;
+  const advance=home?2.2:Math.min(6.6,dist*.15);
+  const height=home?1.1:2.05;
+  const span=dist*Math.cos(camera.pitch);
+  let target=[camera.x+sin*advance,height,camera.z-cos*advance];
+  let eye=[target[0]-sin*span,height+dist*Math.sin(camera.pitch),target[2]+cos*span];
+  if(!home){
+    const pivot=[camera.x,1.76,camera.z];
+    for(let t=.06;t<=1.01;t+=.032){
+      const x=mix(pivot[0],eye[0],t),z=mix(pivot[2],eye[2],t),y=mix(pivot[1],eye[1],t);
+      const obstructed=city.collisions.some(item=>y<item.h+.18&&Math.abs(x-item.x)<item.w/2+.22&&Math.abs(z-item.z)<item.d/2+.22);
+      if(obstructed){
+        const inset=Math.max(.025,t-.047);
+        eye=eye.map((v,i)=>mix(pivot[i],v,inset));
+        if(inset<.36)eye[1]=Math.max(eye[1],7.6+3.8*(.36-inset));
+        target=[camera.x+sin*advance*inset,height,camera.z-cos*advance*inset];
+        break;
+      }
+    }
+  }
+  return {eye,target};
+}
+
+function skyState(dt){
+  const hour=gameMinute/60;
+  const sunHeight=Math.sin((hour-6)/24*6.283185);
+  const daylight=clamp((sunHeight+.15)*1.95,.025,1);
+  const warm=clamp(1-Math.abs(sunHeight)*3.4,0,1)*clamp((sunHeight+.13)*6,0,1);
+  let conditions=weatherMode;
+  if(conditions==='auto')conditions=['sun','cloud','rain','sun','cloud','rain','sun','cloud'][Math.floor(((hour+1)%24)/3)];
+  const wetTarget=conditions==='rain'?1:conditions==='cloud'?.46:0;
+  wet=mix(wet,wetTarget,1-Math.exp(-dt*2.7));
+  const weatherTone=wet*.73;
+  const blend=(a,b,c,t,w)=>color(a).map((v,i)=>mix(mix(v,color(b)[i],t),color(c)[i],w));
+  const zenith=blend('283963','9fd6eb','91a9bf',daylight,weatherTone);
+  const horizon=blend('666b91','def4ed','ced9d8',daylight,weatherTone).map((v,i)=>mix(v,color('f2bb99')[i],warm*.76*(1-wet)));
+  const fog=blend('556587','a9d2cf','a8b9be',daylight,weatherTone);
+  const phase=hour<5?'Đêm khuya':hour<7?'Bình minh':hour<11?'Buổi sáng':hour<14?'Buổi trưa':hour<17?'Buổi chiều':hour<19?'Hoàng hôn':'Buổi tối';
+  const timeString=timeFormat.format(Math.floor(hour))+':'+timeFormat.format(Math.floor(gameMinute%60));
+  uiText($('time'),timeString);
+  uiText($('phase'),phase);
+  uiText($('weather-name'),weatherNames[conditions]);
+  if(document.activeElement!==$('clock-slider'))$('clock-slider').value=Math.floor(gameMinute);
+  const icon=conditions==='rain'?'rain':conditions==='cloud'?'cloud':daylight<.15?'moon':'sun';
+  if($('weather-icon').getAttribute('href')!=='#'+icon)$('weather-icon').setAttribute('href','#'+icon);
+  const rot=(hour-6)/24*6.283185, sunDirection=[-.72*Math.cos(rot),sunHeight,.53];
+  const length=Math.hypot(...sunDirection);
+  return {daylight:home?.94:daylight,wet:home?0:wet,clock:visualTime,indoor:home?1:0,zenith,horizon,fog,
+    sunDirection:home?[-.45,.81,.37]:sunDirection.map(v=>v/length)};
+}
+
+const drops=Array.from({length:128},(_,i)=>[Math.sin(i*112.83)*.5+.5,Math.cos(i*83.37)*.5+.5, .45+(i%13)*.039]);
+function drawRain(){
+  if(home||wet<.45){
+    if(!rainCanvas.hidden)rainCanvas.hidden=true;
+    return;
+  }
+  rainCanvas.hidden=false;
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(rainCanvas.width!==w||rainCanvas.height!==h){rainCanvas.width=w;rainCanvas.height=h;}
+  rainContext.clearRect(0,0,w,h);
+  rainContext.strokeStyle='rgba(232,249,255,'+(clamp(wet-.45,0,.55)*.9)+')';
+  rainContext.lineWidth=1.18;
+  rainContext.beginPath();
+  for(const [a,b,c] of drops){
+    const x=((a+visualTime*.105*c)%1)*w,y=((b+visualTime*1.28*c)%1)*h;
+    rainContext.moveTo(x,y);
+    rainContext.lineTo(x-6*c,y-28*c);
+  }
+  rainContext.stroke();
+}
+
+function drawMap(surface,large){
+  const ctx=surface.getContext('2d'),w=surface.width,h=surface.height;
+  const bounds=large?[-148,108,-154,94]:[-89,86,-92,77];
+  const X=x=>(x-bounds[0])/(bounds[1]-bounds[0])*w;
+  const Z=z=>(z-bounds[2])/(bounds[3]-bounds[2])*h;
+  const rectangle=(x,z,wx,dz,tint)=>{
+    ctx.fillStyle=tint;ctx.fillRect(X(x),Z(z),X(x+wx)-X(x),Z(z+dz)-Z(z));
+  };
+  const line=(x1,z1,x2,z2,tint,width)=>{
+    ctx.beginPath();ctx.strokeStyle=tint;ctx.lineWidth=width;
+    ctx.moveTo(X(x1),Z(z1));ctx.lineTo(X(x2),Z(z2));ctx.stroke();
+  };
+  ctx.fillStyle='#a4d4dc';ctx.fillRect(0,0,w,h);
+  for(let i=0;i<21;i++){
+    const x=64+(i*19)%45,z=-150+(i*43)%244;
+    line(x,z,x+3+i%7,z,'#bde2e4',large?2:1.2);
+  }
+  rectangle(-150,-156,192,252,'#d9dfbe');
+  rectangle(41,-157,18,254,'#efdbad');
+  rectangle(-22,-6,44,34,'#eee0b9');
+  rectangle(-72,40,37,31,'#b8cda0');
+  for(const x of verticalRoads)rectangle(x-4,-153,8,245,'#b6c5be');
+  for(const z of horizontalRoads)rectangle(-146,z-4,190,8,'#b6c5be');
+  for(const x of verticalRoads)line(x,-150,x,95,'#dce0c6',large?1.6:.8);
+  for(const z of horizontalRoads)line(-145,z,44,z,'#dce0c6',large?1.6:.8);
+  for(const b of city.collisions){
+    if(b.z<-27||b.x<-25||b.d>4){
+      const tint=b.z<-27?'#9eb3b3':b.x<-25?'#c8a99a':'#b2b795';
+      rectangle(b.x-b.w/2,b.z-b.d/2,b.w,b.d,tint);
+    }
+  }
+  rectangle(43,-61,42,7,'#c1a188');
+  rectangle(40,-74,41,7,'#c1a188');
+  if(!visits.has('mai')&&!home){
+    ctx.setLineDash(large?[6,6]:[4,3]);
+    line(clamp(player.x,-146,84),player.z,homes[0].x,homes[0].z,'#bd765b',large?2.5:1.4);
+    ctx.setLineDash([]);
+  }
+  for(const l of landmarks){
+    const label=large?l.name:l.short;
+    const x=X(l.x),z=Z(l.z-(large?4:2));
+    ctx.font='800 '+(large?22:15)+'px Arial';
+    ctx.textAlign='center';
+    const width=ctx.measureText(label).width+(large?15:8);
+    ctx.fillStyle='#fff4da';
+    ctx.beginPath();ctx.roundRect(x-width/2,z-(large?24:15),width,large?32:21,large?6:4);ctx.fill();
+    ctx.fillStyle='#34565b';ctx.fillText(label,x,z);
+  }
+  for(const h of homes){
+    const visited=visits.has(h.id), x=X(h.x),z=Z(h.z);
+    ctx.fillStyle=visited?'#588a72':'#b85349';
+    ctx.strokeStyle='#ffefd2';ctx.lineWidth=large?3:2;
+    const r=large?9:6;
+    ctx.beginPath();ctx.moveTo(x,z-r);ctx.lineTo(x+r,z);ctx.lineTo(x,z+r);ctx.lineTo(x-r,z);ctx.closePath();ctx.fill();ctx.stroke();
+    if(large){
+      ctx.font='700 19px Arial';ctx.textAlign='center';
+      ctx.fillStyle='#623c38';ctx.fillText(h.house,x,z+30);
+    }
+  }
+  const point=home||player;
+  const px=clamp(X(point.x),11,w-11),pz=clamp(Z(point.z),11,h-11);
+  ctx.save();
+  ctx.translate(px,pz);ctx.rotate(-player.angle);
+  const r=large?14:9;
+  ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.72,r*.66);ctx.lineTo(0,r*.38);ctx.lineTo(-r*.72,r*.66);ctx.closePath();
+  ctx.fillStyle='#216875';ctx.strokeStyle='#fff8df';ctx.lineWidth=large?3:2;
+  ctx.fill();ctx.stroke();
+  ctx.restore();
+  const cx=w-(large?31:24),cy=large?36:26;
+  ctx.beginPath();ctx.arc(cx,cy,large?22:16,0,Math.PI*2);ctx.fillStyle='#f8f2dc';ctx.fill();
+  ctx.textAlign='center';ctx.font='bold '+(large?20:14)+'px Arial';ctx.fillStyle='#49616a';ctx.fillText('B',cx,cy+5);
+}
+function drawMarker(){
+  const marker=$('actor-marker');
+  const item=projectedMarker;
+  if(!item){marker.hidden=true;return;}
+  const projected=renderer.project(item.x,item.y,item.z);
+  if(!projected){marker.hidden=true;return;}
+  const visited=visits.has(item.id)||item.type==='item'&&finds.has(home?.id);
+  const key=item.label+visited;
+  if(markersText!==key){
+    const icon=visited?'check':item.type==='exit'?'door':'flower';
+    marker.innerHTML='<svg><use href="#'+icon+'"/></svg><span></span>';
+    marker.lastElementChild.textContent=item.label;
+    markersText=key;
+  }
+  marker.style.left=projected[0]+'px';marker.style.top=projected[1]+'px';marker.hidden=false;
+}
+function actorFrames(moving){
+  const result=positionAvatar(player,playerModel,visualTime,moving);
+  if(home){
+    result.push(...positionAvatar({...insideNpc,angle:2.7,phase:3},characters[home.id],visualTime,false));
+  }else{
+    for(let i=0;i<homes.length;i++){
+      const person=homes[i];
+      if(Math.hypot(person.x-player.x,person.z-player.z)>160)continue;
+      const near=Math.hypot(person.x-player.x,person.z-player.z)<5;
+      const angle=near?Math.atan2(person.x-player.x,person.z-player.z):Math.PI-.17;
+      result.push(...positionAvatar({...person,angle,phase:i},characters[person.id],visualTime,false));
+    }
+  }
+  return result;
+}
+function frame(now){
+  const dt=clamp((now-(lastFrame||now-16))/1000,0,.34);
+  lastFrame=now;visualTime+=dt;
+  gameMinute=(gameMinute+dt*1.62)%1440;
+  if(transition){
+    transition.elapsed+=dt;
+    $('loading-progress').style.width=(Math.min(1,transition.elapsed/.77)*100)+'%';
+    if(transition.elapsed>=.93){
+      transition.arrive();
+      transition=null;
+      $('loading').hidden=true;
+    }
+  }
+  const moving=move(dt);
+  const state=skyState(dt);
+  const {eye,target}=cameraPose(dt);
+  renderer.frame(eye,target,state,scene,actorFrames(moving));
+  drawRain();
+  updateAction();drawMarker();
+  if(now-lastMinimap>95){
+    drawMap($('mini-map'),false);
+    if($('city-map').open)drawMap($('large-map'),true);
+    updateQuest();
+    lastMinimap=now;
+  }
+  animation=requestAnimationFrame(frame);
+}
+
+function openMap(){
+  drawMap($('large-map'),true);
+  openDialog($('city-map'));
+}
+function bindControls(){
+  for(const dialog of dialogs){
+    for(const button of dialog.querySelectorAll('.close'))button.addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',resetInput);
+    dialog.addEventListener('click',event=>{if(event.target===dialog){
+      const box=dialog.getBoundingClientRect();
+      if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();
+    }});
+  }
+  $('dialog-action').addEventListener('click',()=>dialogCallback?.());
+  $('action').addEventListener('click',interact);
+  $('map-button').addEventListener('click',openMap);
+  $('help-button').addEventListener('click',()=>openDialog($('help')));
+  $('climate-button').addEventListener('click',()=>setClimate($('climate-menu').hidden));
+  $('phase-buttons').addEventListener('click',event=>{
+    if(event.target.dataset.hours)gameMinute=Number(event.target.dataset.hours)*60;
+  });
+  $('clock-slider').addEventListener('input',event=>gameMinute=Number(event.target.value));
+  $('weather-buttons').addEventListener('click',event=>{
+    if(!event.target.dataset.weather)return;
+    weatherMode=event.target.dataset.weather;
+    for(const button of $('weather-buttons').children)button.setAttribute('aria-pressed',String(button.dataset.weather===weatherMode));
+  });
+  addEventListener('keydown',event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey)return;
+    const dialog=activeDialog();
+    if(dialog){
+      if(event.code==='KeyE'&&dialog===$('conversation')&&!event.repeat){
+        event.preventDefault();dialogCallback?.();
+      }
+      if(event.code==='KeyM'&&dialog===$('city-map')&&!event.repeat)dialog.close();
+      return;
+    }
+    if(transition)return;
+    if(event.code==='Escape'&&!$('climate-menu').hidden){setClimate(false);$('climate-button').focus();}
+    if(event.target===$('clock-slider')&&event.code.startsWith('Arrow'))return;
+    if(movementKeys.has(event.code)||event.code.startsWith('Shift')){
+      keys.add(event.code);
+      event.preventDefault();
+    }
+    if(event.repeat)return;
+    if(event.code==='KeyM')openMap();
+    if(event.code==='KeyE'){event.preventDefault();interact();}
+  });
+  addEventListener('keyup',event=>keys.delete(event.code));
+  addEventListener('blur',resetInput);
+  touch.addEventListener('change',()=>{$('joystick').hidden=!touch.matches;});
+  $('joystick').hidden=!touch.matches;
+
+  canvas.addEventListener('contextmenu',event=>event.preventDefault());
+  canvas.addEventListener('pointerdown',event=>{
+    if(event.button!==0&&event.button!==2)return;
+    setClimate(false);
+    canvas.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    canvas.classList.add('dragging');
+  });
+  canvas.addEventListener('pointermove',event=>{
+    const old=pointers.get(event.pointerId);
+    if(!old)return;
+    const point={x:event.clientX,y:event.clientY};
+    if(pointers.size===1){
+      const yawDirection=event.pointerType==='mouse'?1:-1;
+      camera.yaw+=(point.x-old.x)*.0061*yawDirection;
+      camera.pitch=clamp(camera.pitch+(point.y-old.y)*.0051,home?.48:.11,home?1.16:1.29);
+    }else if(pointers.size===2){
+      const [other]=[...pointers.values()].filter(value=>value!==old);
+      const before=Math.hypot(old.x-other.x,old.y-other.y);
+      const after=Math.hypot(point.x-other.x,point.y-other.y);
+      zoom((before-after)*.95);
+    }
+    pointers.set(event.pointerId,point);
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+    pointers.delete(e.pointerId);
+    if(pointers.size===0)canvas.classList.remove('dragging');
+  });
+  function zoom(delta){
+    camera.distance=clamp(camera.distance*Math.exp(delta*.0025),home?9:9.5,home?29:70);
+  }
+  canvas.addEventListener('wheel',event=>{
+    event.preventDefault();
+    zoom(event.deltaY*(event.deltaMode===1?15:1));
+  },{passive:false});
+
+  const control=$('joystick');
+  const updateStick=event=>{
+    const box=control.getBoundingClientRect(),x=event.clientX-box.left-box.width/2,z=event.clientY-box.top-box.height/2;
+    const range=box.width*.34, scale=Math.max(range,Math.hypot(x,z));
+    joystick.x=x/scale;joystick.z=z/scale;
+    $('stick').style.transform='translate('+joystick.x*range+'px,'+joystick.z*range+'px)';
+  };
+  control.addEventListener('pointerdown',event=>{
+    if(joystick.pointer!==null)return;
+    event.preventDefault();
+    joystick.pointer=event.pointerId;control.setPointerCapture(event.pointerId);
+    updateStick(event);
+  });
+  control.addEventListener('pointermove',event=>{if(joystick.pointer===event.pointerId)updateStick(event);});
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])control.addEventListener(event,e=>{
+    if(joystick.pointer===e.pointerId){joystick.x=joystick.z=0;joystick.pointer=null;$('stick').style.transform='';}
+  });
+}
+function showError(message){
+  $('loading-title').textContent=message;
+  $('loading-progress').parentElement.hidden=true;
+  $('loading').hidden=false;
+}
+
+try{
+  const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
+  renderer=gl?new Renderer(canvas,gl):new CanvasRenderer(canvas);
+  city=buildOutside(renderer);
+  scene=city;
+  for(const house of homes)interiorScenes.set(house.id,buildInside(renderer,house));
+  playerModel=avatar(renderer,'d36d5a','f3ca79');
+  characters=Object.fromEntries(homes.map(h=>[h.id,avatar(renderer,h.coat,h.trim,true)]));
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();cancelAnimationFrame(animation);
+    showError('Đồ họa 3D bị gián đoạn. Hãy tải lại trang để chơi tiếp.');
+  });
+  bindControls();
+  animation=requestAnimationFrame(frame);
+}catch(error){
+  console.error(error);
+  showError('Không mở được bản đồ. Hãy tải lại trang để thử lại.');
+}
