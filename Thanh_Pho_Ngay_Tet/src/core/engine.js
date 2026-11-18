@@ -293,7 +293,7 @@ export class Renderer {
     gl.viewport(0,0,width,height);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     const camera=view(eye,target), focal=1/Math.tan(53*Math.PI/360), aspect=width/height;
-    const near=.25, far=640;
+    const near=.15, far=scene.modelCity?12000:640;
     this.vp=multiply([focal/aspect,0,0,0,0,focal,0,0,0,0,(far+near)/(near-far),-1,0,0,2*far*near/(near-far),0],camera.matrix);
     gl.disable(gl.DEPTH_TEST);
     let {program,u}=this.skyProgram;

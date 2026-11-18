@@ -1,5 +1,6 @@
 import {Renderer,clamp,mix,color} from './core/engine.js';
 import {CanvasRenderer} from './core/software.js';
+import {jump,settle,stepVertical} from './core/motion.js';
 import {loadColladaCity} from './maps/collada-city.js';
 import {loadGeography,importGeography,buildGeographicCity,mapBounds,waterAt,drawGeography} from './maps/geography.js';
 import {buildOutside,buildInside,avatar,positionAvatar,homes,landmarks,horizontalRoads,verticalRoads} from './world.js';
@@ -14,7 +15,7 @@ const touch=matchMedia('(pointer: coarse)');
 const spawn={x:1.9,z:22,angle:-.35};
 const outdoorView={yaw:.18,pitch:.30,distance:42};
 const insideView={yaw:0,pitch:.72,distance:19};
-const player={...spawn,phase:1.4};
+const player={...spawn,phase:1.4,y:0,vy:0,grounded:true};
 const camera={...outdoorView,x:spawn.x,z:spawn.z};
 const keys=new Set();
 const joystick={x:0,z:0,pointer:null};
@@ -83,21 +84,23 @@ function replaceDialogue(lines,label,callback){
   dialogCallback=callback;
 }
 function visit(target) {
-  returnPoint={x:player.x,z:player.z,angle:player.angle,yaw:camera.yaw,pitch:camera.pitch,distance:camera.distance};
+  returnPoint={x:player.x,z:player.z,y:player.y,angle:player.angle,yaw:camera.yaw,pitch:camera.pitch,distance:camera.distance};
   startTransition(target.house,()=>{
     home=target;
     scene=interiorScenes.get(target.id);
     visits.add(target.id);
     Object.assign(player,{x:2.7,z:5.8,angle:0});
-    Object.assign(camera,insideView,{x:player.x,z:player.z});
+    settle(player,0);
+    Object.assign(camera,insideView,{x:player.x,z:player.z,y:0});
     tell('Dạo quanh nhà và đến gần đồ vật để xem.');
   });
 }
 function leave(){
-  startTransition(city.geography?'Phan Rang–Tháp Chàm':'Phố Tết',()=>{
+  startTransition(city.geography||city.modelCity?'Phan Rang–Tháp Chàm':'Phố Tết',()=>{
     home=null;
     scene=city;
     Object.assign(player,{x:returnPoint.x,z:returnPoint.z,angle:returnPoint.angle});
+    settle(player,city.modelCity?(city.surface(player.x,player.z,returnPoint.y+.3)?.y??returnPoint.y):0);camera.y=player.y;
     Object.assign(camera,{x:player.x,z:player.z,yaw:returnPoint.yaw,pitch:returnPoint.pitch,distance:returnPoint.distance});
     tell('Bạn đã trở lại đường phố.');
   });
@@ -239,8 +242,8 @@ function blocked(x,z){
   if(home&&(x< -10.66||x>10.66||z< -8.22||z>8.35))return true;
   if(!home){
     if(city.modelCity){
-      const next=city.surface(x,z),current=city.surface(player.x,player.z);
-      return !next||next.water||Math.abs(next.y-(current?.y||0))>.65;
+      const next=city.surface(x,z,player.y+.3);
+      return !next||next.water||!next.walkable||city.wallAt(x,z,player.y);
     }
     if(city.geography){
       const [west,east,north,south]=mapBounds;
@@ -265,17 +268,31 @@ function move(dt){
   if(vectorLength<.05)return false;
   const dx=(Math.cos(camera.yaw)*x-Math.sin(camera.yaw)*z)/Math.max(vectorLength,1);
   const dz=(Math.sin(camera.yaw)*x+Math.cos(camera.yaw)*z)/Math.max(vectorLength,1);
-  const speed=home ? 6.3 : keys.has('ShiftLeft')||keys.has('ShiftRight') ? 20.2 : 12.3;
+  const running=keys.has('ShiftLeft')||keys.has('ShiftRight')||$('run-button').getAttribute('aria-pressed')==='true';
+  const speed=city.modelCity?(home?(running?8:4.5):(running?24:4.5)):home?6.3:running?24:12.3;
   const oldX=player.x,oldZ=player.z;
-  const steps=Math.max(1,Math.ceil(dt/.039)), stepSize=speed*dt/steps;
+  const steps=Math.max(1,Math.ceil(speed*dt/.2)), stepSize=speed*dt/steps;
   for(let i=0;i<steps;i++){
     const nx=player.x+dx*stepSize,nz=player.z+dz*stepSize;
     if(!blocked(nx,player.z))player.x=nx;
     if(!blocked(player.x,nz))player.z=nz;
+    if(!home&&city.modelCity&&player.grounded){const floor=city.surface(player.x,player.z,player.y+.3);if(floor&&Math.abs(floor.y-player.y)<=.3)player.y=floor.y;}
   }
   const aim=Math.atan2(-dx,-dz);
   player.angle+=Math.atan2(Math.sin(aim-player.angle),Math.cos(aim-player.angle))*Math.min(1,dt*16);
   return Math.hypot(player.x-oldX,player.z-oldZ)>.008;
+}
+function requestJump(){
+  if(activeDialog()||transition||!$('climate-menu').hidden)return;
+  jump(player);
+}
+function verticalMotion(dt){
+  if(activeDialog()||transition)return;
+  const steps=Math.max(1,Math.ceil(dt/.016));
+  for(let i=0;i<steps;i++){
+    const floor=!home&&city.modelCity?city.surface(player.x,player.z,player.y+.3)?.y:0;
+    stepVertical(player,dt/steps,floor??null);
+  }
 }
 function cameraPose(dt){
   const follow=1-Math.exp(-dt*7.5);
@@ -301,7 +318,8 @@ function cameraPose(dt){
       }
     }
   }
-    if(!home&&city.modelCity){const y=city.surface(player.x,player.z)?.y||0;eye[1]+=y;target[1]+=y;}
+    camera.y=mix(camera.y??player.y,player.y,follow);
+    eye[1]+=camera.y;target[1]+=camera.y;
     return {eye,target};
 }
 
@@ -356,7 +374,13 @@ function drawRain(){
 
 function drawMap(surface,large){
   const ctx=surface.getContext('2d'),w=surface.width,h=surface.height;
-  const bounds=city.modelCity?city.bounds:city.geography?mapBounds:large?[-148,108,-154,94]:[-89,86,-92,77];
+  let bounds=city.modelCity?[...city.bounds]:city.geography?mapBounds:large?[-148,108,-154,94]:[-89,86,-92,77];
+  if(city.modelCity){
+    if(!large){const p=home||player;bounds=[p.x-140,p.x+140,p.z-105,p.z+105];}
+    const cx=(bounds[0]+bounds[1])/2,cz=(bounds[2]+bounds[3])/2;
+    const span=Math.max(bounds[1]-bounds[0],(bounds[3]-bounds[2])*w/h);
+    bounds=[cx-span/2,cx+span/2,cz-span*h/w/2,cz+span*h/w/2];
+  }
   const X=x=>(x-bounds[0])/(bounds[1]-bounds[0])*w;
   const Z=z=>(z-bounds[2])/(bounds[3]-bounds[2])*h;
   const rectangle=(x,z,wx,dz,tint)=>{
@@ -366,7 +390,7 @@ function drawMap(surface,large){
     ctx.beginPath();ctx.strokeStyle=tint;ctx.lineWidth=width;
     ctx.moveTo(X(x1),Z(z1));ctx.lineTo(X(x2),Z(z2));ctx.stroke();
   };
-  if(city.modelCity){ctx.drawImage(city.map,0,0,w,h);}else if(city.geography){drawGeography(ctx,city.geography,X,Z,large);}else{
+  if(city.modelCity){ctx.fillStyle='#b7d8df';ctx.fillRect(0,0,w,h);const b=city.bounds;if(large)ctx.drawImage(city.map,X(b[0]),Z(b[2]),X(b[1])-X(b[0]),Z(b[3])-Z(b[2]));else city.drawLocalMap(ctx,bounds);}else if(city.geography){drawGeography(ctx,city.geography,X,Z,large);}else{
   ctx.fillStyle='#a4d4dc';ctx.fillRect(0,0,w,h);
   for(let i=0;i<21;i++){
     const x=64+(i*19)%45,z=-150+(i*43)%244;
@@ -391,7 +415,7 @@ function drawMap(surface,large){
   }
   if(!visits.has('mai')&&!home){
     ctx.setLineDash(large?[6,6]:[4,3]);
-    line(clamp(player.x,-146,84),player.z,homes[0].x,homes[0].z,'#bd765b',large?2.5:1.4);
+    line(city.modelCity?player.x:clamp(player.x,-146,84),player.z,homes[0].x,homes[0].z,'#bd765b',large?2.5:1.4);
     ctx.setLineDash([]);
   }
   for(const l of city.landmarks||landmarks){
@@ -447,6 +471,7 @@ function drawMarker(){
 }
 function actorFrames(moving){
   const result=positionAvatar(player,playerModel,visualTime,moving);
+  for(const part of result)part.y=(part.y||0)+player.y;
   if(home){
     result.push(...positionAvatar({...insideNpc,angle:2.7,phase:3},characters[home.id],visualTime,false));
   }else{
@@ -455,10 +480,12 @@ function actorFrames(moving){
       if(Math.hypot(person.x-player.x,person.z-player.z)>160)continue;
       const near=Math.hypot(person.x-player.x,person.z-player.z)<5;
       const angle=near?Math.atan2(person.x-player.x,person.z-player.z):Math.PI-.17;
-      result.push(...positionAvatar({...person,angle,phase:i},characters[person.id],visualTime,false));
+      const parts=positionAvatar({...person,angle,phase:i},characters[person.id],visualTime,false);
+      const floor=city.modelCity?person.y||0:0;
+      for(const part of parts)part.y=(part.y||0)+floor;
+      result.push(...parts);
     }
   }
-  if(!home&&city.modelCity)for(const part of result)part.y=(part.y||0)+(city.surface(part.x,part.z)?.y||0);
   return result;
 }
 function frame(now){
@@ -475,6 +502,7 @@ function frame(now){
     }
   }
   const moving=move(dt);
+  verticalMotion(dt);
   const state=skyState(dt);
   const {eye,target}=cameraPose(dt);
   renderer.frame(eye,target,state,scene,actorFrames(moving));
@@ -504,6 +532,12 @@ function bindControls(){
   }
   $('dialog-action').addEventListener('click',()=>dialogCallback?.());
   $('action').addEventListener('click',interact);
+  $('jump-button').addEventListener('click',requestJump);
+  $('run-button').addEventListener('click',()=>{
+    const button=$('run-button'),enabled=button.getAttribute('aria-pressed')!=='true';
+    button.setAttribute('aria-pressed',String(enabled));
+    button.textContent=enabled?'Chạy: Bật':'Chạy nhanh';
+  });
   $('map-button').addEventListener('click',openMap);
   $('help-button').addEventListener('click',()=>openDialog($('help')));
   $('climate-button').addEventListener('click',()=>setClimate($('climate-menu').hidden));
@@ -527,6 +561,7 @@ function bindControls(){
       return;
     }
     if(transition)return;
+    if(event.code==='Space'&&!event.target.closest('button,input,a,select,textarea')){event.preventDefault();if(!event.repeat)requestJump();return;}
     if(event.code==='Escape'&&!$('climate-menu').hidden){setClimate(false);$('climate-button').focus();}
     if(event.target===$('clock-slider')&&event.code.startsWith('Arrow'))return;
     if(movementKeys.has(event.code)||event.code.startsWith('Shift')){
@@ -571,7 +606,7 @@ function bindControls(){
     if(pointers.size===0)canvas.classList.remove('dragging');
   });
   function zoom(delta){
-    camera.distance=clamp(camera.distance*Math.exp(delta*.0025),home?9:9.5,home?29:70);
+    camera.distance=clamp(camera.distance*Math.exp(delta*.0025),home?9:4,home?29:city.modelCity?120:70);
   }
   canvas.addEventListener('wheel',event=>{
     event.preventDefault();
@@ -632,6 +667,8 @@ try{
     $('map-data-status').textContent='Đường, sông và bờ biển: OpenStreetMap. Tỷ lệ 1 đơn vị = 20 m; nhà chúc Tết và công trình trang trí là hư cấu.';
     $('map-source').hidden=false;
     if(city.modelCity){
+      Object.assign(outdoorView,{distance:12,pitch:.38});Object.assign(camera,outdoorView,{y:player.y});
+      settle(player,city.spawn.y);
       $('map-data-status').textContent='Mô hình Phan Rang–Tháp Chàm do bạn cung cấp · '+city.triangleCount.toLocaleString('vi')+' tam giác. Công trình theo mô hình tác giả; điểm chúc Tết là hư cấu.';
       $('map-source').replaceChildren();
       const source=document.createElement('a');source.href='https://3dwarehouse.sketchup.com/model/35598de9-1ff4-4f83-a6ce-90f6f06a67da';source.textContent='Nguồn: Saigon 3D City / 3D Warehouse';source.target='_blank';source.rel='noopener noreferrer';$('map-source').append(source);

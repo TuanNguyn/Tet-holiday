@@ -80,6 +80,8 @@ kbd { display:inline-grid;place-items:center;min-width:20px;border:1px solid #d3
 .shortcut svg { width:16px;height:16px }
 .controls button { display:grid;place-items:center;color:#fbf2d7;background:#54707a;border:0;border-radius:5px;width:23px;height:23px }
 .controls button:hover { background:#6a8791 }
+.controls #jump-button,.controls #run-button { width:auto;min-width:58px;padding:0 8px;font-weight:700;white-space:nowrap }
+.controls #run-button[aria-pressed="true"] { background:#b33428;color:#fff }
 .controls button svg { width:19px;height:19px }
 .actor-marker { position:absolute;transform:translate(-50%,-100%);padding:5px 9px;white-space:nowrap;display:flex;gap:5px;align-items:center;border-radius:8px;color:#fff5d8;background:#9f4c43;box-shadow:0 3px 8px #4d353544;font-weight:800;font-size:12px;border:1px solid #ffdbaa }
 .actor-marker svg { width:15px;height:15px;color:#ffcf81 }

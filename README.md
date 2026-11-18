@@ -8,7 +8,9 @@ Bản chơi thử game web 3D chủ đề Tết Việt Nam: đi bộ khám phá 
 
 Game hiện mở [mô hình DAE](./Thanh_Pho_Ngay_Tet/assets/models/phan-rang.dae) do người dùng cung cấp, chuyển từ mô hình [Saigon 3D City trên 3D Warehouse](https://3dwarehouse.sketchup.com/model/35598de9-1ff4-4f83-a6ce-90f6f06a67da). Không cần kết nối Overpass để mở chế độ này. Tệp khoảng 37,5 MB, có 52.778 tam giác sau chuyển đổi, dùng màu vật liệu và không tham chiếu ảnh ngoài.
 
-[Bộ đọc COLLADA](./Thanh_Pho_Ngay_Tet/src/maps/collada-city.js) áp dụng ma trận phân cấp, đơn vị đo và trục Z-up của tệp; thu nhỏ đồng đều để cạnh dài nhất thành 500 đơn vị game. Bản đồ tổng quan được vẽ từ cùng hình học. Nhân vật bám độ cao mặt mô hình; chặn mép, bước cao và vật liệu xanh được nhận diện là nước. Đây là va chạm gần đúng, chưa phải hệ vật lý đầy đủ; điểm chúc Tết và nội thất vẫn là nội dung hư cấu. Hướng địa lý và độ chính xác công trình của mô hình chưa được đối chiếu thực địa.
+[Bộ đọc COLLADA](./Thanh_Pho_Ngay_Tet/src/maps/collada-city.js) chuyển ma trận hàng của COLLADA sang ma trận cột của engine, áp dụng phân cấp, đơn vị đo và trục Z-up của tệp. Giữ **1 đơn vị = 1 mét**, chỉ dịch tâm và mốc độ cao để tính toán; không ép toàn thành phố xuống 500 đơn vị. Kích thước đọc từ DAE khoảng 18,74 × 37,59 km, chênh lệch độ cao 349,64 m. Bản đồ tổng quan giữ tỷ lệ hai trục; bản đồ nhỏ hiển thị vùng khoảng 280 × 210 m quanh nhân vật.
+
+Nhân vật dùng một độ cao chân thống nhất, đi bộ 4,5 m/s, chạy 8 m/s, camera ngoài trời mặc định cách 12 m. Nhảy bằng Space hoặc nút Nhảy, cao khoảng 1,12 m, có trọng lực và chạm đất; không nhảy lần hai khi đang trên không. Mặt đỡ được tìm dưới chân thay vì tự đẩy nhân vật lên mái phía trên. Chặn mặt dốc, mép, tường đứng và vật liệu xanh được nhận diện là nước. Va chạm vẫn gần đúng, không phải mô phỏng vật lý toàn diện. Điểm chúc Tết và nội thất là hư cấu; hình dáng công trình và địa hình gốc chưa được đối chiếu khảo sát thực địa.
 
 Chế độ này hỗ trợ mesh tam giác và biến đổi matrix của tệp được cung cấp, không phải bộ nhập COLLADA tổng quát. Giữ thông tin tác giả và kiểm tra điều kiện sử dụng của nguồn khi phân phối mô hình.
 
@@ -50,6 +52,7 @@ Ngoài các ngôi nhà, thành phố có Quảng trường Xuân, Phố Tết, k
 | Chạy nhanh ngoài phố | Giữ Shift khi di chuyển |
 | Xoay, đổi góc nhìn | Giữ chuột trái hoặc phải rồi kéo |
 | Thu phóng | Cuộn chuột |
+| Nhảy | Space hoặc nút Nhảy; chạm đất trước khi nhảy tiếp |
 | Tương tác | E hoặc nút hành động xuất hiện khi đến gần |
 | Mở/đóng bản đồ | M; có thể bấm bản đồ nhỏ để mở |
 | Chỉnh giờ và thời tiết | Bấm đồng hồ ở góc trên bên phải |
@@ -58,6 +61,12 @@ Ngoài các ngôi nhà, thành phố có Quảng trường Xuân, Phố Tết, k
 Tiến độ hiện chỉ nằm trong bộ nhớ của phiên chơi; tải lại trang sẽ bắt đầu lại.
 
 ## Công nghệ và cấu trúc
+
+### Bản đồ thu gọn và chạy nhanh
+
+Các dải khoảng trống không có tường được rút còn 15% chiều dài; các dải có tường được giữ nguyên cùng khoảng đệm 4 m. Độ cao không bị thu nhỏ. Đây là bố cục phục vụ gameplay, không còn là bản đồ khoảng cách địa lý chính xác. DAE không có phân loại công trình, nên việc nhận diện dựa trên các mặt tường và không đảm bảo mọi chi tiết kiến trúc đều được nhận diện.
+
+Giữ **Shift** khi di chuyển hoặc bật nút **Chạy nhanh**: tốc độ ngoài trời 24 m/s, trong nhà 8 m/s. Đi bộ vẫn 4,5 m/s trong chế độ mô hình DAE; nhảy bằng **Space**.
 
 HTML, CSS và JavaScript thuần, không dùng framework. Cảnh 3D được dựng bằng mã, có bộ kết xuất WebGL và phương án Canvas 2D dự phòng.
 

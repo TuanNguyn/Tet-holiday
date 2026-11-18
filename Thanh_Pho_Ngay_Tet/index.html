@@ -91,6 +91,8 @@ if('serviceWorker' in navigator){
       <span class="shortcut"><kbd>W A S D</kbd> Đi bộ</span>
       <span class="shortcut"><svg><use href="#mouse"/></svg> Kéo để xoay</span>
       <span class="shortcut"><kbd>E</kbd> Tương tác</span>
+      <button id="jump-button" type="button" aria-label="Nhảy (Space)">Nhảy ␣</button>
+      <button id="run-button" type="button" aria-label="Bật hoặc tắt chạy nhanh; cũng có thể giữ Shift" aria-pressed="false">Chạy nhanh</button>
       <button id="help-button" type="button" aria-label="Hướng dẫn điều khiển" aria-haspopup="dialog"><svg><use href="#help-icon"/></svg></button>
     </nav>
     <div class="joystick" id="joystick" aria-label="Cần điều khiển cảm ứng" hidden><span id="stick"></span></div>
@@ -120,6 +122,7 @@ if('serviceWorker' in navigator){
     <dl><div><dt>Đi bộ</dt><dd>W A S D, phím mũi tên hoặc cần cảm ứng</dd></div>
       <div><dt>Xoay và đổi góc nhìn</dt><dd>Giữ chuột trái hoặc phải rồi kéo trên bản đồ 3D. Trên điện thoại, kéo bằng một ngón.</dd></div>
       <div><dt>Thu phóng</dt><dd>Cuộn chuột hoặc chụm hai ngón.</dd></div>
+      <div><dt>Nhảy</dt><dd>Nhấn Space hoặc nút Nhảy. Chỉ nhảy tiếp khi đã chạm đất.</dd></div>
       <div><dt>Tương tác</dt><dd>Đến gần NPC, vật phẩm hoặc cửa rồi nhấn E hoặc chạm nút hiện ra.</dd></div>
       <div><dt>Bản đồ</dt><dd>Nhấn M hoặc bấm bản đồ nhỏ.</dd></div>
       <div><dt>Giờ và thời tiết</dt><dd>Bấm đồng hồ ở góc trên bên phải.</dd></div></dl>
