@@ -590,8 +590,8 @@ function bindControls(){
     if(!old)return;
     const point={x:event.clientX,y:event.clientY};
     if(pointers.size===1){
-      const yawDirection=event.pointerType==='mouse'?1:-1;
-      camera.yaw+=(point.x-old.x)*.0061*yawDirection;
+      // Touch and mouse must rotate in the same direction.
+      camera.yaw+=(point.x-old.x)*.0061;
       camera.pitch=clamp(camera.pitch+(point.y-old.y)*.0051,home?.48:.11,home?1.16:1.29);
     }else if(pointers.size===2){
       const [other]=[...pointers.values()].filter(value=>value!==old);
