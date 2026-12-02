@@ -1,10 +1,11 @@
+import {streets,coast,shoreX,dock,parks} from './maps/bay-layout.js';
 import {Renderer,clamp,mix,color} from './core/engine.js';
 import {createFleet,drive} from './vehicles.js';
 import {CanvasRenderer} from './core/software.js';
 import {jump,settle,stepVertical} from './core/motion.js';
 import {loadColladaCity} from './maps/collada-city.js';
 import {loadGeography,importGeography,buildGeographicCity,mapBounds,waterAt,drawGeography} from './maps/geography.js';
-import {buildOutside,buildInside,avatar,positionAvatar,homes,landmarks,horizontalRoads,verticalRoads} from './world.js';
+import {buildOutside,buildInside,avatar,positionAvatar,homes,landmarks} from './world.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('world');
@@ -208,28 +209,18 @@ function locationName(){
     const closest=city.landmarks.reduce((best,p)=>Math.hypot(p.x-player.x,p.z-player.z)<Math.hypot(best.x-player.x,best.z-player.z)?p:best,city.landmarks[0]);
     return Math.hypot(closest.x-player.x,closest.z-player.z)<25?closest.name:'Phan Rang–Tháp Chàm';
   }
-  const {x,z}=player;
-  if(x< -190&&z>105)return 'Công viên Hoa Xuân';
-  if(x< -145&&z< -55)return 'Trung tâm thành phố';
-  if(x< -145)return 'Khu dân cư An Bình';
-  if(z>38&&x>-5)return 'Khu Vườn Xuân';
-  if(x>44&&z<-44)return 'Bến Cảng';
-  if(x>44)return 'Bãi Biển';
-  if(x>31)return 'Đường Ven Biển';
-  if(z<-28&&x>-83)return 'Khu Cao Tầng';
-  if(z>38&&x<-30)return 'Công viên Sông Xanh';
-  if(x<-22)return 'Phố Tết';
-  return 'Quảng trường Xuân';
+  return landmarks.reduce((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)<
+    Math.hypot(player.x-b.x,player.z-b.z)?a:b).name;
 }
 const questChain = [
   {id:'first_greet',title:'Ghé nhà chúc Tết',requires:[],
-    detail:'Tìm Bà Mai trước cửa nhà, ở góc tây quảng trường.',
+    detail:'Tìm Bà Mai trước cửa nhà, ở phía tây quảng trường.',
     done: ()=>visits.has('mai')},
   {id:'west_quarter',title:'Khám phá Phố Tết',requires:['first_greet'],
     detail:'Qua Phố Tết về phía tây để tìm nhà Ông Phúc.',
     done: ()=>visits.has('phuc')},
-  {id:'park_visit',title:'Thăm Công Viên Sông Xanh',requires:['first_greet'],
-    detail:'Tìm nhà Cô Lan gần Công Viên Sông Xanh.',
+  {id:'park_visit',title:'Thăm Công viên Hoa Xuân',requires:['first_greet'],
+    detail:'Tìm nhà Cô Lan gần Công viên Hoa Xuân.',
     done: ()=>visits.has('lan')},
   {id:'old_town',title:'Ghé nhà Chú Tuấn',requires:['west_quarter'],
     detail:'Tìm nhà Chú Tuấn ở khu phố cũ phía tây.',
@@ -283,8 +274,8 @@ function blocked(x,z,pad=.48){
       if(x<west+1||x>east-1||z<north+1||z>south-1||waterAt(city.geography,x,z))return true;
     }else{
     if(x-pad< -322||z-pad< -238||z+pad>172)return true;
-    const dock=(Math.abs(z+57.6)<3.12&&x<84.4)||(Math.abs(z+70.6)<3.12&&x<80.4);
-    if(x+pad>55.9&&(!dock||riding))return true;
+    const onPier=!riding && Math.abs(z-dock.z)<3.1 && x<dock.x+20;
+    if(x+pad>shoreX(z)&&!onPier)return true;
     if(fleet.some(v=>v!==riding&&Math.hypot(x-v.x,z-v.z)<pad+v.radius))return true;
     if(riding&&homes.some(h=>Math.hypot(x-h.x,z-h.z)<pad+.42))return true;
     }
@@ -432,31 +423,25 @@ function drawMap(surface,large){
   };
   if(city.modelCity){ctx.fillStyle='#b7d8df';ctx.fillRect(0,0,w,h);const b=city.bounds;if(large)ctx.drawImage(city.map,X(b[0]),Z(b[2]),X(b[1])-X(b[0]),Z(b[3])-Z(b[2]));else city.drawLocalMap(ctx,bounds);}else if(city.geography){drawGeography(ctx,city.geography,X,Z,large);}else{
   ctx.fillStyle='#a4d4dc';ctx.fillRect(0,0,w,h);
-  for(let i=0;i<21;i++){
-    const x=64+(i*19)%45,z=-150+(i*43)%244;
-    line(x,z,x+3+i%7,z,'#bde2e4',large?2:1.2);
+  function shoreline(offset,tint){
+    ctx.fillStyle=tint;ctx.beginPath();ctx.moveTo(X(-330),Z(coast[0][1]));
+    for(const [x,z] of coast)ctx.lineTo(X(x+offset),Z(z));
+    ctx.lineTo(X(-330),Z(coast.at(-1)[1]));ctx.closePath();ctx.fill();
   }
-  rectangle(-326,-242,280,404,'#d9dfbe');
-  rectangle(-148,-242,190,414,'#d9dfbe');
-  for(const x of [-280,-220,-160])rectangle(x-4,-240,8,410,'#b6c5be');
-  for(const z of [-210,-170,-130,-90,-49,-12,35,75,115,155])rectangle(-325,z-4,280,8,'#b6c5be');
-  rectangle(-272,115,65,39,'#b8cda0');
-  rectangle(-150,-156,192,252,'#d9dfbe');
-  rectangle(41,-157,18,254,'#efdbad');
-  rectangle(-22,-6,44,34,'#eee0b9');
-  rectangle(-72,40,37,31,'#b8cda0');
-  for(const x of verticalRoads)rectangle(x-4,-153,8,245,'#b6c5be');
-  for(const z of horizontalRoads)rectangle(-146,z-4,190,8,'#b6c5be');
-  for(const x of verticalRoads)line(x,-150,x,95,'#dce0c6',large?1.6:.8);
-  for(const z of horizontalRoads)line(-145,z,44,z,'#dce0c6',large?1.6:.8);
-  for(const b of city.collisions){
-    if(b.z<-27||b.x<-25||b.d>4){
-      const tint=b.z<-27?'#9eb3b3':b.x<-25?'#c8a99a':'#b2b795';
-      rectangle(b.x-b.w/2,b.z-b.d/2,b.w,b.d,tint);
-    }
+  shoreline(0,'#efdbad');shoreline(-10,'#d9dfbe');
+  for(const [x,z,r] of [...parks,[-2,8,26]]){
+    ctx.fillStyle=x===-2?'#eddbbb':'#a9c99c';ctx.beginPath();
+    ctx.ellipse(X(x),Z(z),X(x+r)-X(x),Z(z+r)-Z(z),0,0,Math.PI*2);ctx.fill();
   }
-  rectangle(43,-61,42,7,'#c1a188');
-  rectangle(40,-74,41,7,'#c1a188');
+  ctx.lineJoin='round';ctx.lineCap='round';
+  for(const {points,width} of streets){
+    ctx.strokeStyle=width<7?'#c8ab93':'#9eafb0';ctx.lineWidth=X(width)-X(0);
+    ctx.beginPath();ctx.moveTo(X(points[0][0]),Z(points[0][1]));
+    for(const [x,z] of points.slice(1))ctx.lineTo(X(x),Z(z));
+    ctx.stroke();
+  }
+  for(const b of city.collisions)rectangle(b.x-b.w/2,b.z-b.d/2,b.w,b.d,'#bfab98');
+  rectangle(dock.x-21,dock.z-3.6,42,7.2,'#c1a188');
   }
   if(!visits.has('mai')&&!home){
     ctx.setLineDash(large?[6,6]:[4,3]);
