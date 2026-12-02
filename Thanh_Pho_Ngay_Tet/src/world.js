@@ -3,6 +3,9 @@ import {Mesh} from './core/engine.js';
 export const horizontalRoads = [-130,-90,-49,-12,35,75];
 export const verticalRoads = [-103,-63,-31,25,40];
 export const landmarks = [
+  {name:'Khu dân cư An Bình', short:'KHU DÂN CƯ',x:-238,z:15,color:'#d39b82'},
+  {name:'Trung tâm thương mại', short:'TRUNG TÂM',x:-210,z:-195,color:'#8aa8b8'},
+  {name:'Công viên Hoa Xuân', short:'CÔNG VIÊN HOA',x:-235,z:140,color:'#79a986'},
   {name:'Quảng trường Xuân', short:'QUẢNG TRƯỜNG', x:4,z:13, color:'#da7358'},
   {name:'Phố Tết', short:'PHỐ TẾT', x:-48,z:10, color:'#ce7160'},
   {name:'Khu Cao Tầng', short:'KHU CAO TẦNG',x:1,z:-79,color:'#768abb'},
@@ -22,12 +25,12 @@ export const homes = [
     welcome:'Cảm ơn con! Ghé vào xem cành mai ông vừa trang trí nhé.',
     inside:'Cây mai này năm nào cũng nở đúng dịp Tết. Ông treo thêm vài bao lì xì cho vui nhà.',
     object:'Chậu mai ngày Tết', discovered:'Một cành mai vàng với những bao lì xì nhỏ. Ông Phúc tặng bạn một bao cầu may.'},
-  {id:'lan',name:'Cô Lan',house:'Nhà Cô Lan',x:15,z:50,coat:'9b6b9e',trim:'f7d78a',wall:'f5e6d0',roof:'b87aa0',
+  {id:'lan',name:'Cô Lan',house:'Nhà Cô Lan',x:15,z:56,coat:'9b6b9e',trim:'f7d78a',wall:'f5e6d0',roof:'b87aa0',
     greeting:'Ồ, con ghé thăm cô đúng lúc quá! Cô Lan mừng tuổi con nhé.',
     welcome:'Vào nhà uống chè trôi nước với cô đi, nóng hổi vừa nấu xong đó!',
     inside:'Cô vừa nấu nồi chè trôi nước thơm lừng. Ghé xem mâm ngũ quả cô bày đầu năm nhé.',
     object:'Mâm ngũ quả',discovered:'Mâm ngũ quả với bưởi, dưa hấu, mãng cầu, dừa và đu đủ. Cô Lan tặng bạn một phong bì đỏ nhỏ.'},
-  {id:'tuan',name:'Chú Tuấn',house:'Nhà Chú Tuấn',x:-80,z:-15,coat:'2d6e5e',trim:'f2c46d',wall:'eadcc2',roof:'5f8f85',
+  {id:'tuan',name:'Chú Tuấn',house:'Nhà Chú Tuấn',x:-80,z:-9,coat:'2d6e5e',trim:'f2c46d',wall:'eadcc2',roof:'5f8f85',
     greeting:'Chào cháu! Năm mới chúc cháu học giỏi, mạnh khỏe nha.',
     welcome:'Vô nhà đi cháu, chú Tuấn đang viết câu đối cho cả xóm đây.',
     inside:'Chú đang viết câu đối bằng mực đỏ. Mỗi năm chú tặng câu đối cho các gia đình trong xóm.',
@@ -345,7 +348,26 @@ function pier(m,c,x,z){
 
 export function buildOutside(renderer){
   const m=new Mesh(), c=[], signs=[], rng=random(289393);
+  // Khu mở rộng nối trực tiếp với thành phố gốc, giữ nguyên vị trí các NPC.
+  patch(m,-186,-40,280,404,'d2d9bf',-.006);
+  patch(m,-44,-199,208,90,'d2d9bf',-.006);
+  patch(m,-44,135,208,90,'d2d9bf',-.006);
   pavement(m);
+  // Đại lộ xuyên khu, kết nối với các con đường sẵn có.
+  for(const x of [-280,-220,-160]){
+    patch(m,x,-40,11,400,'e5e2cc',.017);
+    patch(m,x,-40,8,400,'a8babb',.023);
+    for(let z=-235;z<155;z+=8)patch(m,x,z,.14,3.8,'e9e8d5',.032);
+  }
+  for(const z of [-210,-170,-130,-90,-49,-12,35,75,115,155]){
+    patch(m,-193,z,266,11,'e5e2cc',.017);
+    patch(m,-193,z,266,8,'a8babb',.023);
+    for(let x=-320;x<-65;x+=8)patch(m,x,z,3.8,.14,'e9e8d5',.032);
+  }
+  for(const x of [-103,-63,-31,25,40]){
+    patch(m,x,-200,10,100,'e5e2cc',.017);patch(m,x,-200,7.3,100,'a8babb',.022);
+    patch(m,x,135,10,80,'e5e2cc',.017);patch(m,x,135,7.3,80,'a8babb',.022);
+  }
   patch(m,1.8,11.9,42.1,35.5,'ecdbc1',.033);
   patch(m,1.8,11.9,40.4,33.8,'f2e2c6',.035);
   for(let x=-17.9;x<22;x+=2.05)patch(m,x,11.9,.042,33.6,'dfc9af',.038);
@@ -470,6 +492,38 @@ export function buildOutside(renderer){
   boat(m,75,10,1.3,1.12);
   boat(m,89,26,.65,1.26);
   boat(m,105,-6,1.4,1.82);
+  // Dãy nhà dân và cửa tiệm có vỉa hè, xen cây xanh.
+  for(const z of [-5,22,50,88])for(const x of [-305,-290,-267,-250,-235,-205,-190,-175]){
+    oldHouse(m,c,signs,{x,z,w:8.4,d:8,h:4+rng()*1.5,
+      wall:choose(['efddbb','f2cdbb','d4e1d0','ddcfdf'],rng),
+      roof:choose(['cf8776','a1a4bd','7eaaa8','c38591'],rng)});
+    if(rng()>.45)blossom(m,x+5.5,z+5,.52,rng,rng()>.5);
+  }
+  // Trung tâm đô thị: chung cư và cao ốc, có đường đi giữa các khối.
+  for(const z of [-226,-193,-150,-110,-70])for(const x of [-300,-265,-235,-200,-175]){
+    tower(m,c,x,z,12,11,18+rng()*20,choose(palettes,rng),rng);
+    parkTree(m,x+8,z+7,.7,rng);
+  }
+  // Trung tâm thương mại với mặt tiền, quảng trường và lối đi.
+  m.box(-122,0,-202,28,9,18,'e5d4c2');
+  m.box(-122,9,-202,29,.5,19,'b6cbd0');
+  m.box(-122,2,-192.9,24,5,.15,'87b1bc');
+  m.box(-122,7.3,-192.75,24,1.1,.18,'ca7467');
+  signs.push({x:-122,y:7.8,z:-192.6,w:20,h:.8,title:'TRUNG TÂM THƯƠNG MẠI',base:'b65e59'});
+  solid(c,-122,-202,28,18,9.5);
+  patch(m,-122,-187,38,10,'ead9bd',.035);
+  for(const x of [-137,-107]){blossom(m,x,-187,.8,rng,true);bench(m,x,-183);}
+  // Công viên phía nam với đường dạo, ghế và cây mai.
+  patch(m,-240,135,65,39,'b8d2ae',.024);
+  patch(m,-240,135,60,3,'e8d7b8',.028);
+  patch(m,-240,135,3,36,'e8d7b8',.028);
+  disc(m,-240,135,5,'e8d6b7',.035);blossom(m,-240,135,1.2,rng,true);
+  for(const x of [-266,-254,-226,-214])for(const z of [123,147]){
+    parkTree(m,x,z,.9,rng);bench(m,x,z+(z<135?3:-3));
+  }
+  for(const z of [-210,-170,-130,-90,-49,-12,35,75,115,155]){
+    lightpost(m,-154,z+6);lightpost(m,-214,z+6);
+  }
   for(let i=0;i<42;i++){
     const a=rng()*6.283,d=196+rng()*77,x=Math.cos(a)*d,z=Math.sin(a)*d;
     if(x<43) m.sphere(x,-5,z,8+rng()*25,4+rng()*20,13+rng()*25,'a4c3ba',4,7);

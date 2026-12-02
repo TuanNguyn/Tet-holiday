@@ -178,6 +178,9 @@ function locationName(){
     return Math.hypot(closest.x-player.x,closest.z-player.z)<25?closest.name:'Phan Rang–Tháp Chàm';
   }
   const {x,z}=player;
+  if(x< -190&&z>105)return 'Công viên Hoa Xuân';
+  if(x< -145&&z< -55)return 'Trung tâm thành phố';
+  if(x< -145)return 'Khu dân cư An Bình';
   if(z>38&&x>-5)return 'Khu Vườn Xuân';
   if(x>44&&z<-44)return 'Bến Cảng';
   if(x>44)return 'Bãi Biển';
@@ -249,7 +252,7 @@ function blocked(x,z){
       const [west,east,north,south]=mapBounds;
       if(x<west+1||x>east-1||z<north+1||z>south-1||waterAt(city.geography,x,z))return true;
     }else{
-    if(x< -142||z< -151||z>92)return true;
+    if(x< -322||z< -238||z>172)return true;
     const dock=(Math.abs(z+57.6)<3.12&&x<84.4)||(Math.abs(z+70.6)<3.12&&x<80.4);
     if(x>55.9&&!dock)return true;
     }
@@ -374,7 +377,7 @@ function drawRain(){
 
 function drawMap(surface,large){
   const ctx=surface.getContext('2d'),w=surface.width,h=surface.height;
-  let bounds=city.modelCity?[...city.bounds]:city.geography?mapBounds:large?[-148,108,-154,94]:[-89,86,-92,77];
+  let bounds=city.modelCity?[...city.bounds]:city.geography?mapBounds:large?[-330,108,-245,180]:[player.x-90,player.x+90,player.z-70,player.z+70];
   if(city.modelCity){
     if(!large){const p=home||player;bounds=[p.x-140,p.x+140,p.z-105,p.z+105];}
     const cx=(bounds[0]+bounds[1])/2,cz=(bounds[2]+bounds[3])/2;
@@ -396,6 +399,11 @@ function drawMap(surface,large){
     const x=64+(i*19)%45,z=-150+(i*43)%244;
     line(x,z,x+3+i%7,z,'#bde2e4',large?2:1.2);
   }
+  rectangle(-326,-242,280,404,'#d9dfbe');
+  rectangle(-148,-242,190,414,'#d9dfbe');
+  for(const x of [-280,-220,-160])rectangle(x-4,-240,8,410,'#b6c5be');
+  for(const z of [-210,-170,-130,-90,-49,-12,35,75,115,155])rectangle(-325,z-4,280,8,'#b6c5be');
+  rectangle(-272,115,65,39,'#b8cda0');
   rectangle(-150,-156,192,252,'#d9dfbe');
   rectangle(41,-157,18,254,'#efdbad');
   rectangle(-22,-6,44,34,'#eee0b9');
@@ -415,7 +423,7 @@ function drawMap(surface,large){
   }
   if(!visits.has('mai')&&!home){
     ctx.setLineDash(large?[6,6]:[4,3]);
-    line(city.modelCity?player.x:clamp(player.x,-146,84),player.z,homes[0].x,homes[0].z,'#bd765b',large?2.5:1.4);
+    line(player.x,player.z,homes[0].x,homes[0].z,'#bd765b',large?2.5:1.4);
     ctx.setLineDash([]);
   }
   for(const l of city.landmarks||landmarks){
@@ -649,18 +657,18 @@ $('import-map').addEventListener('change',async event=>{
 
 try{
   $('loading').hidden=false;
-  $('loading-title').textContent='Đang tải bản đồ Phan Rang–Tháp Chàm…';
+  $('loading-title').textContent='Đang dựng thành phố…';
   $('loading-progress').style.width='20%';
-  const demo=new URLSearchParams(location.search).get('demo')==='1';
+  const demo=new URLSearchParams(location.search).get('source')!=='dae';
   const useOsm=new URLSearchParams(location.search).get('source')==='osm';
-  const geography=!demo&&useOsm?await loadGeography():null;
-  if(!geography&&!demo&&useOsm){
+  const geography=useOsm?await loadGeography():null;
+  if(!geography&&useOsm){
     $('map-load-actions').hidden=false;
     throw new Error('Chưa có dữ liệu Phan Rang–Tháp Chàm. Thử tải lại hoặc nhập tệp bản đồ OSM.');
   }
   const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer=gl?new Renderer(canvas,gl):new CanvasRenderer(canvas);
-  city=!demo&&!useOsm?await loadColladaCity(renderer,homes):geography?buildGeographicCity(renderer,geography,homes):buildOutside(renderer);
+  city=useOsm?buildGeographicCity(renderer,geography,homes):!demo?await loadColladaCity(renderer,homes):buildOutside(renderer);
   if(geography||city.modelCity){
     Object.assign(player,city.spawn);Object.assign(camera,{x:player.x,z:player.z});
     $('map-title').textContent='Phan Rang–Tháp Chàm';
@@ -679,9 +687,8 @@ try{
     questChain[2].title='Ghé thăm Cô Lan';questChain[2].detail='Mở bản đồ và tìm điểm chúc Tết của Cô Lan.';
     questChain[3].detail='Mở bản đồ và tìm điểm chúc Tết của Chú Tuấn.';
   }else{
-    $('map-data-status').textContent='Bạn đã chọn map thử nghiệm cũ. Đây không phải bản đồ Phan Rang–Tháp Chàm.';
-    $('place').lastElementChild.textContent='MAP THỬ NGHIỆM';
-    tell('Map thử nghiệm — không phải Phan Rang–Tháp Chàm.');
+    $('map-data-status').textContent='Thành phố hư cấu tự dựng với khu dân cư, trung tâm, công viên và bãi biển.';
+    $('place').lastElementChild.textContent='Quảng trường Xuân';
   }
   scene=city;
   for(const house of homes)interiorScenes.set(house.id,buildInside(renderer,house));
