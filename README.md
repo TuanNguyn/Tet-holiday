@@ -2,11 +2,17 @@
 
 Bản chơi thử game web 3D chủ đề Tết Việt Nam: đi bộ khám phá thành phố ven biển, ghé nhà chúc Tết, trò chuyện với người dân và khám phá đồ vật trong nhà.
 
-## Bản đồ Phan Rang–Tháp Chàm
+## Bản đồ thành phố tự dựng
 
-### Mô hình DAE — mặc định
+Mặc định game mở bản đồ thành phố hư cấu tự dựng, nối liền Quảng trường Xuân, Phố Tết, khu dân cư An Bình, khu cao tầng, trung tâm thương mại, công viên, bãi biển và bến cảng. Bản đồ không cần tải mô hình DAE hoặc dữ liệu bản đồ ngoài. Nhà và các điểm chúc Tết vẫn là hư cấu.
 
-Game hiện mở [mô hình DAE](./Thanh_Pho_Ngay_Tet/assets/models/phan-rang.dae) do người dùng cung cấp, chuyển từ mô hình [Saigon 3D City trên 3D Warehouse](https://3dwarehouse.sketchup.com/model/35598de9-1ff4-4f83-a6ce-90f6f06a67da). Không cần kết nối Overpass để mở chế độ này. Tệp khoảng 37,5 MB, có 52.778 tam giác sau chuyển đổi, dùng màu vật liệu và không tham chiếu ảnh ngoài.
+Có thể mở mô hình cũ bằng `?source=dae` hoặc dữ liệu OpenStreetMap bằng `?source=osm`. Hai chế độ này vẫn có các hạn chế riêng được mô tả bên dưới.
+
+## Bản đồ Phan Rang–Tháp Chàm (tùy chọn)
+
+### Mô hình DAE — tùy chọn `?source=dae`
+
+Chế độ tùy chọn mở [mô hình DAE](./Thanh_Pho_Ngay_Tet/assets/models/phan-rang.dae) do người dùng cung cấp, chuyển từ mô hình [Saigon 3D City trên 3D Warehouse](https://3dwarehouse.sketchup.com/model/35598de9-1ff4-4f83-a6ce-90f6f06a67da). Không cần kết nối Overpass để mở chế độ này. Tệp khoảng 37,5 MB, có 52.778 tam giác sau chuyển đổi, dùng màu vật liệu và không tham chiếu ảnh ngoài.
 
 [Bộ đọc COLLADA](./Thanh_Pho_Ngay_Tet/src/maps/collada-city.js) chuyển ma trận hàng của COLLADA sang ma trận cột của engine, áp dụng phân cấp, đơn vị đo và trục Z-up của tệp. Giữ **1 đơn vị = 1 mét**, chỉ dịch tâm và mốc độ cao để tính toán; không ép toàn thành phố xuống 500 đơn vị. Kích thước đọc từ DAE khoảng 18,74 × 37,59 km, chênh lệch độ cao 349,64 m. Bản đồ tổng quan giữ tỷ lệ hai trục; bản đồ nhỏ hiển thị vùng khoảng 280 × 210 m quanh nhân vật.
 
