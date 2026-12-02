@@ -1,4 +1,5 @@
 import {Renderer,clamp,mix,color} from './core/engine.js';
+import {createFleet,drive} from './vehicles.js';
 import {CanvasRenderer} from './core/software.js';
 import {jump,settle,stepVertical} from './core/motion.js';
 import {loadColladaCity} from './maps/collada-city.js';
@@ -25,6 +26,7 @@ const interiorScenes=new Map();
 const weatherNames={sun:'Nắng nhẹ',cloud:'Nhiều mây',rain:'Mưa xuân'};
 const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight']);
 let renderer, city, playerModel, characters;
+let fleet=[], riding=null;
 let scene, home=null, returnPoint=null, transition=null, dialogCallback=null, nearby=null, noticeTimer;
 let gameMinute=510, weatherMode='auto', wet=0,lastFrame=0,visualTime=0,lastMinimap=0,animation;
 let markersText='', projectedMarker=null;
@@ -134,7 +136,8 @@ function reveal(item){
 const insideNpc={x:4.74,z:-3.35,y:2.88,type:'host'};
 const exit={x:0,z:8.13,y:.79,label:'Ra đường',type:'exit'};
 function currentPoints() {
-  if(!home)return homes.map(h=>({...h,y:2.97,label:h.name,type:'greet'}));
+  if(riding)return [riding];
+  if(!home)return [...homes.map(h=>({...h,y:2.97,label:h.name,type:'greet'})),...fleet];
   const objectPos={
     mai:{x:-.52,z:2.65,y:1.72},
     lan:{x:-.52,z:2.65,y:1.72},
@@ -152,9 +155,36 @@ function nearestPoint() {
   }
   return {best,bestDist};
 }
+function useVehicle(vehicle){
+  if(!player.grounded)return;
+  if(riding){
+    // Try both doors, then the rear and front before giving up near a wall.
+    const gap=vehicle.radius+.85;
+    const angles=[0,Math.PI,Math.PI/2,-Math.PI/2];
+    let landing;
+    for(const offset of angles){
+      const a=vehicle.angle+offset;
+      const x=vehicle.x+Math.cos(a)*gap,z=vehicle.z-Math.sin(a)*gap;
+      if(!blocked(x,z)){landing={x,z};break;}
+    }
+    if(!landing){tell('Chỗ này hẹp quá. Hãy đưa xe ra chỗ trống để xuống.');return;}
+    Object.assign(player,landing);
+    vehicle.velocity=0;
+    riding=null;
+  }else{
+    riding=vehicle;
+    Object.assign(player,{x:vehicle.x,z:vehicle.z,angle:vehicle.angle});
+    tell(vehicle.name+' · Tiến/lùi và rẽ bằng WASD hoặc cần cảm ứng.');
+  }
+  uiText($('movement-label'),riding?'Lái xe':'Đi bộ');
+  $('jump-button').hidden=!!riding;
+  $('run-button').hidden=!!riding;
+  updateAction();
+}
 function interact() {
   if(!nearby||activeDialog()||transition)return;
   const item=nearby;
+  if(item.type==='vehicle')useVehicle(item);
   if(item.type==='greet')greet(item);
   if(item.type==='exit')leave();
   if(item.type==='item')reveal(item);
@@ -164,6 +194,7 @@ function interact() {
 }
 const itemName=label=>label[0].toLocaleLowerCase('vi')+label.slice(1);
 function actionText(item){
+  if(item.type==='vehicle')return (riding?'Xuống xe · ':'Lái ')+item.name;
   if(item.type==='greet')return (greetings.has(item.id)?'Ghé lại nhà ':'Chúc Tết ')+item.name;
   if(item.type==='host')return 'Trò chuyện với '+item.label;
   if(item.type==='item')return (finds.has(home.id)?'Xem lại ':'Xem ')+itemName(item.label);
@@ -237,11 +268,10 @@ function updateAction(){
   $('action').hidden=!nearby||!!transition;
   if(nearby)uiText($('action-label'),actionText(nearby));
   const range=home?9.5:36;
-  projectedMarker=bestDist<range&&!transition?best:null;
+  projectedMarker=!riding&&bestDist<range&&!transition?best:null;
 }
 
-function blocked(x,z){
-  const pad=.48;
+function blocked(x,z,pad=.48){
   if(home&&(x< -10.66||x>10.66||z< -8.22||z>8.35))return true;
   if(!home){
     if(city.modelCity){
@@ -252,9 +282,11 @@ function blocked(x,z){
       const [west,east,north,south]=mapBounds;
       if(x<west+1||x>east-1||z<north+1||z>south-1||waterAt(city.geography,x,z))return true;
     }else{
-    if(x< -322||z< -238||z>172)return true;
+    if(x-pad< -322||z-pad< -238||z+pad>172)return true;
     const dock=(Math.abs(z+57.6)<3.12&&x<84.4)||(Math.abs(z+70.6)<3.12&&x<80.4);
-    if(x>55.9&&!dock)return true;
+    if(x+pad>55.9&&(!dock||riding))return true;
+    if(fleet.some(v=>v!==riding&&Math.hypot(x-v.x,z-v.z)<pad+v.radius))return true;
+    if(riding&&homes.some(h=>Math.hypot(x-h.x,z-h.z)<pad+.42))return true;
     }
   }
   return scene.collisions.some(obstacle=>
@@ -267,6 +299,11 @@ function move(dt){
   if(keys.has('KeyS')||keys.has('ArrowDown'))z+=1;
   if(keys.has('KeyA')||keys.has('ArrowLeft'))x-=1;
   if(keys.has('KeyD')||keys.has('ArrowRight'))x+=1;
+  if(riding){
+    drive(riding,dt,-z,x,blocked);
+    Object.assign(player,{x:riding.x,z:riding.z,angle:riding.angle});
+    return false;
+  }
   const vectorLength=Math.hypot(x,z);
   if(vectorLength<.05)return false;
   const dx=(Math.cos(camera.yaw)*x-Math.sin(camera.yaw)*z)/Math.max(vectorLength,1);
@@ -287,7 +324,7 @@ function move(dt){
 }
 function requestJump(){
   if(activeDialog()||transition||!$('climate-menu').hidden)return;
-  jump(player);
+  if(!riding)jump(player);
 }
 function verticalMotion(dt){
   if(activeDialog()||transition)return;
@@ -448,6 +485,10 @@ function drawMap(surface,large){
       ctx.fillStyle='#623c38';ctx.fillText(h.house,x,z+30);
     }
   }
+  for(const v of fleet){
+    ctx.fillStyle='#36597b';
+    ctx.fillRect(X(v.x)-3,Z(v.z)-2,6,4);
+  }
   const point=home||player;
   const px=clamp(X(point.x),11,w-11),pz=clamp(Z(point.z),11,h-11);
   ctx.save();
@@ -478,11 +519,21 @@ function drawMarker(){
   marker.style.left=projected[0]+'px';marker.style.top=projected[1]+'px';marker.hidden=false;
 }
 function actorFrames(moving){
-  const result=positionAvatar(player,playerModel,visualTime,moving);
+  const result=riding&&!riding.bike?[]:positionAvatar(player,playerModel,visualTime,moving);
+  if(riding?.bike){
+    // Lift the torso onto the saddle and place the feet on either footrest.
+    for(const part of result)part.y+=.47;
+    result.slice(3).forEach((leg,i)=>{
+      const side=i===0?-1:1;
+      leg.x+=Math.cos(riding.angle)*side*.22;
+      leg.z-=Math.sin(riding.angle)*side*.22;
+    });
+  }
   for(const part of result)part.y=(part.y||0)+player.y;
   if(home){
     result.push(...positionAvatar({...insideNpc,angle:2.7,phase:3},characters[home.id],visualTime,false));
   }else{
+    for(const {mesh,x,z,angle} of fleet)result.push({mesh,x,z,angle});
     for(let i=0;i<homes.length;i++){
       const person=homes[i];
       if(Math.hypot(person.x-player.x,person.z-player.z)>160)continue;
@@ -578,7 +629,7 @@ function bindControls(){
     }
     if(event.repeat)return;
     if(event.code==='KeyM')openMap();
-    if(event.code==='KeyE'){event.preventDefault();interact();}
+    if(event.code==='KeyE'){event.preventDefault();if(!event.repeat)interact();}
   });
   addEventListener('keyup',event=>keys.delete(event.code));
   addEventListener('blur',resetInput);
@@ -687,6 +738,8 @@ try{
     questChain[2].title='Ghé thăm Cô Lan';questChain[2].detail='Mở bản đồ và tìm điểm chúc Tết của Cô Lan.';
     questChain[3].detail='Mở bản đồ và tìm điểm chúc Tết của Chú Tuấn.';
   }else{
+    fleet=createFleet(renderer);
+    tell('Xe máy và ô tô đậu ở đường phía nam Quảng trường Xuân.');
     $('map-data-status').textContent='Thành phố hư cấu tự dựng với khu dân cư, trung tâm, công viên và bãi biển.';
     $('place').lastElementChild.textContent='Quảng trường Xuân';
   }

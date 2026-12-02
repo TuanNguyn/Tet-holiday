@@ -88,7 +88,7 @@ if('serviceWorker' in navigator){
     </aside>
 
     <nav class="controls" aria-label="Điều khiển">
-      <span class="shortcut"><kbd>W A S D</kbd> Đi bộ</span>
+      <span class="shortcut"><kbd>W A S D</kbd> <span id="movement-label">Đi bộ</span></span>
       <span class="shortcut"><svg><use href="#mouse"/></svg> Kéo để xoay</span>
       <span class="shortcut"><kbd>E</kbd> Tương tác</span>
       <button id="jump-button" type="button" aria-label="Nhảy (Space)">Nhảy ␣</button>
@@ -124,6 +124,7 @@ if('serviceWorker' in navigator){
       <div><dt>Thu phóng</dt><dd>Cuộn chuột hoặc chụm hai ngón.</dd></div>
       <div><dt>Nhảy</dt><dd>Nhấn Space hoặc nút Nhảy. Chỉ nhảy tiếp khi đã chạm đất.</dd></div>
       <div><dt>Tương tác</dt><dd>Đến gần NPC, vật phẩm hoặc cửa rồi nhấn E hoặc chạm nút hiện ra.</dd></div>
+      <div><dt>Lái xe</dt><dd>Trên bản đồ thành phố tự dựng, tìm xe ở đường phía nam Quảng trường Xuân. Đến gần rồi nhấn E hoặc chạm “Lái”. W/S để tiến/lùi, A/D để rẽ. Trên điện thoại dùng cần cảm ứng. Nhấn E hoặc chạm “Xuống xe” để đỗ xe và đi bộ.</dd></div>
       <div><dt>Bản đồ</dt><dd>Nhấn M hoặc bấm bản đồ nhỏ.</dd></div>
       <div><dt>Giờ và thời tiết</dt><dd>Bấm đồng hồ ở góc trên bên phải.</dd></div></dl>
   </dialog>
