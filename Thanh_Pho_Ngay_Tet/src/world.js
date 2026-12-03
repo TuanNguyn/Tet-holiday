@@ -1,3 +1,4 @@
+import {spawnPark,parkLoop} from './maps/spawn-park.js';
 import {connectBuildings,nearAccess,districts} from './building-access.js';
 import {buildTower,streetTree} from './skyline.js';
 import {Mesh} from './core/engine.js';
@@ -314,6 +315,77 @@ function pier(m,c,x,z){
   solid(c,x,z-3.48,42,.24);solid(c,x,z+3.48,42,.24);solid(c,x+20.7,z,.4,7);
 }
 
+function buildSpawnPark(m,c,signs,rng){
+  const {lake,paths,spawn}=spawnPark;
+  const walk=(points,width,tint='e9dcc2')=>{
+    for(let i=1;i<points.length;i++){
+      const [x,z]=points[i-1],[a,b]=points[i],len=Math.hypot(a-x,b-z);
+      const dx=-(b-z)/len*width/2,dz=(a-x)/len*width/2;
+      m.quad([x+dx,.09,z+dz],[a+dx,.09,b+dz],[a-dx,.09,b-dz],[x-dx,.09,z-dz],tint);
+    }
+  };
+  const loop=parkLoop();
+  walk(loop,3.8);
+  for(const path of paths)walk(path,3.8);
+  // A stone rim surrounds the lake. The blue water remains below the paths.
+  const ellipse=(rx,rz,tint,y)=>{
+    for(let i=0;i<64;i++){
+      const a=i/64*Math.PI*2,b=(i+1)/64*Math.PI*2;
+      m.face([lake.x,y,lake.z],[lake.x+rx*Math.cos(b),y,lake.z+rz*Math.sin(b)],
+        [lake.x+rx*Math.cos(a),y,lake.z+rz*Math.sin(a)],tint,tint==='70bdc5'?-1:0);
+    }
+  };
+  ellipse(16,11,'d4c8af',.05);ellipse(15,10,'70bdc5',.065);
+  for(const [x,z] of [[-296,128],[-282,148],[-253,117],[-288,110],[-245,130]]){
+    for(const side of [-1,1])m.box(x+side*.8,0,z,.24,.47,.45,'a7b0a8');
+    m.box(x,.47,z,2.4,.16,.64,'c5ccc0');
+    m.box(x,.85,z-.26,2.4,.47,.17,'b9c2b7');
+    solid(c,x,z,2.4,.7,1.35);
+  }
+  // Refreshment kiosks have striped awnings, stools, cups and a visible menu.
+  for(const [x,z,title] of [[-291,157,'NƯỚC MÍA'],[-300,150,'NƯỚC DỪA']]){
+    marketStall(m,x,z,'7faa91');solid(c,x,z,3.3,2.2,3);
+    for(let i=0;i<4;i++)m.cylinder(x-.7+i*.45,1.13,z+.3,.10,.11,.25,'f3ead3',6);
+    signs.push({x,y:2.25,z:z+1.09,w:2.7,h:.5,title,base:'477b6a'});
+    parasol(m,x+4,z,'e4b571');
+    m.cylinder(x+4,0,z,.5,.5,.70,'c3af8e',10);
+  }
+  // Children can explore the playground on foot. Equipment is solid.
+  patch(m,-249,145,17,16,'d4c5a5',.04);
+  for(const x of [-255,-248]){
+    m.beam([x-1.2,0,140],[x,3.3,142],.16,'719899');
+    m.beam([x+1.2,0,144],[x,3.3,142],.16,'719899');
+  }
+  m.beam([-255,3.3,142],[-248,3.3,142],.18,'719899');
+  for(const x of [-253,-250]){
+    for(const side of [-1,1])m.beam([x+side*.37,3.2,142],[x+side*.37,.75,142],.028,'8f9b9b');
+    m.box(x,.72,142,1,.12,.5,'d58d78');
+    solid(c,x,142,1,.65,1);
+  }
+  m.box(-246,0,149,2,2.2,2,'cba17b');
+  m.roof(-246,2.2,149,3,3,1,'cd7c70');
+  m.quad([-246.8,1.8,150],[-245.2,1.8,150],[-245.2,.12,154],[-246.8,.12,154],'8ab4bd');
+  solid(c,-246,151,2.3,6,3.2);
+  m.beam([-254,.32,150],[-254,1.15,150],.5,'b7a584');
+  m.box(-254,.85,150,4,.16,.48,'c98d72');solid(c,-254,150,4,.7,1.1);
+  // Keep trees away from the lake, paths, equipment and the arrival plaza.
+  for(let i=0;i<110;i++){
+    const a=i*2.4,rad=28+rng()*10,x=spawnPark.x+Math.cos(a)*rad,z=spawnPark.z+Math.sin(a)*rad;
+    const nearPath=[...paths,loop].some(points=>points.some(([px,pz])=>Math.hypot(x-px,z-pz)<4.5));
+    if(nearPath||Math.hypot(x-spawn.x,z-spawn.z)<7||c.some(b=>Math.abs(x-b.x)<b.w/2+3&&Math.abs(z-b.z)<b.d/2+3))continue;
+    parkTree(m,x,z,.85+rng()*.45,rng);solid(c,x,z,.5,.5,3);
+    if(i%4===0)planter(m,x+1.6,z,.7,'dfad77');
+    for(const side of [-1,1]){
+      const gx=x+side*.8,gz=z+.6;
+      m.face([gx-.2,.03,gz],[gx+.2,.03,gz],[gx,.48,gz],'83aa73');
+      m.face([gx,.03,gz-.2],[gx,.03,gz+.2],[gx,.42,gz],'a4bf83');
+    }
+  }
+  patch(m,spawn.x,spawn.z,9,7,'e9dcc2',.095);
+  signs.push({x:-286,y:3.3,z:105,w:7,h:1,title:'CÔNG VIÊN HỒ XUÂN',base:'4f7e66'});
+  for(const z of [110,146])lightpost(m,-258,z);
+}
+
 export function buildOutside(renderer){
   const m=new Mesh(), c=[], signs=[], buildings=[], rng=random(289393);
   patch(m,0,-32,920,480,'77c5ce',-.14,-1);
@@ -324,6 +396,7 @@ export function buildOutside(renderer){
   }
   for(const [x,z,r] of parks){
     disc(m,x,z,r,'a9c99c',.02,40);
+    if(x===spawnPark.x)continue;
     for(let i=0;i<13;i++){
       const angle=i*2.4, radius=r*(.36+.55*rng());
       parkTree(m,x+Math.cos(angle)*radius,z+Math.sin(angle)*radius,.7+rng()*.45,rng);
@@ -436,6 +509,7 @@ export function buildOutside(renderer){
   for(const [x,z] of [[-76,-20],[-86,-28],[-102,-33]]){
     marketStall(m,x,z,'ce8070');solid(c,x,z,3,1.8);
   }
+  buildSpawnPark(m,c,signs,rng);
   const accessPaths=connectBuildings(m,buildings,[...c,...homes.map(h=>({x:h.x,z:h.z,w:.9,d:.9}))]);
   for(const road of streets){
     for(let i=4;i<road.points.length;i+=4){
@@ -458,7 +532,7 @@ export function buildOutside(renderer){
     if(z%3===0)parasol(m,x-3,z,'df9982');
   }
   for(const z of [-106,-57,15,64])boat(m,shoreX(z)+15,z,.7+rng(),1.4);
-  return {mesh:renderer.mesh(m),signs:signs.map(s=>renderer.sign(s)),collisions:c,buildings,accessPaths,landmarks:[...landmarks.filter(l=>l.short!=='CAO TẦNG'),...districts]};
+  return {mesh:renderer.mesh(m),signs:signs.map(s=>renderer.sign(s)),collisions:c,buildings,accessPaths,spawn:spawnPark.spawn,landmarks:[spawnPark,...landmarks.filter(l=>l.short!=='CAO TẦNG'),...districts]};
 }
 
 export function buildInside(renderer,home){

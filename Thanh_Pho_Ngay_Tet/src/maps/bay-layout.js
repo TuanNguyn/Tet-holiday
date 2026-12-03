@@ -28,6 +28,8 @@ export const streets=[
   street('ven vườn',7,[garden,[-148,133],[-99,146],[-48,118],[-8,90],dunes]),
   street('hẻm gốm',5,[market,[-103,7],[-130,19],[-141,47],[-115,76]]),
   street('nhánh dân cư',5,[[-247,7],[-263,38],[-289,50],[-301,73]]),
+  street('cổng công viên',6,[[-301,73],[-303,94],[-290,105]]),
+  street('cổng vườn đông',6,[[-217,96],[-221,108],[-231,116]]),
   street('phố văn phòng',7,[[-56,-88],[-60,-121],[-88,-149],[-144,-190]])
 ];
 
@@ -39,4 +41,4 @@ export function shoreX(z){
   return coast[a][0]+(coast[b][0]-coast[a][0])*(n-a);
 }
 export const dock={x:shoreX(-70)+11,z:-70};
-export const parks=[[-174,115,24],[-65,91,16]];
+export const parks=[[-271,132,41],[-174,115,24],[-65,91,16]];

@@ -1,3 +1,4 @@
+import {spawnPark,inParkLake,parkLoop} from './maps/spawn-park.js';
 import {streets,coast,shoreX,dock,parks} from './maps/bay-layout.js';
 import {Renderer,clamp,mix,color} from './core/engine.js';
 import {createFleet,drive} from './vehicles.js';
@@ -14,7 +15,7 @@ const rainCanvas=$('rain-fx');
 const rainContext=rainCanvas.getContext('2d');
 const dialogs=[$('conversation'),$('city-map'),$('help')];
 const touch=matchMedia('(pointer: coarse)');
-const spawn={x:1.9,z:22,angle:-.35};
+const spawn={...spawnPark.spawn};
 const outdoorView={yaw:.18,pitch:.38,distance:28};
 const insideView={yaw:0,pitch:.72,distance:19};
 const player={...spawn,phase:1.4,y:0,vy:0,grounded:true};
@@ -214,7 +215,7 @@ function locationName(){
 }
 const questChain = [
   {id:'first_greet',title:'Ghé nhà chúc Tết',requires:[],
-    detail:'Tìm Bà Mai trước cửa nhà, ở phía tây quảng trường.',
+    detail:'Dạo công viên rồi mở bản đồ M, tìm nhà Bà Mai ở Quảng trường Xuân.',
     done: ()=>visits.has('mai')},
   {id:'west_quarter',title:'Khám phá Phố Tết',requires:['first_greet'],
     detail:'Qua Phố Tết về phía tây để tìm nhà Ông Phúc.',
@@ -273,6 +274,7 @@ function blocked(x,z,pad=.48){
       const [west,east,north,south]=mapBounds;
       if(x<west+1||x>east-1||z<north+1||z>south-1||waterAt(city.geography,x,z))return true;
     }else{
+    if(inParkLake(x,z,pad))return true;
     if(x-pad< -322||z-pad< -238||z+pad>172)return true;
     const onPier=!riding && Math.abs(z-dock.z)<3.1 && x<dock.x+20;
     if(x+pad>shoreX(z)&&!onPier)return true;
@@ -446,6 +448,15 @@ function drawMap(surface,large){
     for(const [x,z] of points.slice(1))ctx.lineTo(X(x),Z(z));
     ctx.stroke();
   }
+  for(const points of [...spawnPark.paths,parkLoop()]){
+    ctx.strokeStyle='#e9dcc2';ctx.lineWidth=X(3.8)-X(0);
+    ctx.beginPath();ctx.moveTo(X(points[0][0]),Z(points[0][1]));
+    for(const [x,z] of points.slice(1))ctx.lineTo(X(x),Z(z));
+    ctx.stroke();
+  }
+  const lake=spawnPark.lake;
+  ctx.fillStyle='#70bdc5';ctx.beginPath();
+  ctx.ellipse(X(lake.x),Z(lake.z),X(lake.rx)-X(0),Z(lake.rz)-Z(0),0,0,2*Math.PI);ctx.fill();
   for(const b of city.collisions)rectangle(b.x-b.w/2,b.z-b.d/2,b.w,b.d,'#bfab98');
   rectangle(dock.x-21,dock.z-3.6,42,7.2,'#c1a188');
   }
@@ -730,9 +741,9 @@ try{
     questChain[3].detail='Mở bản đồ và tìm điểm chúc Tết của Chú Tuấn.';
   }else{
     fleet=createFleet(renderer);
-    tell('Xe máy và ô tô đậu ở đường phía nam Quảng trường Xuân.');
+    tell('Chào mừng đến Công viên Hồ Xuân. Nhấn M để xem đường ra phố.');
     $('map-data-status').textContent='Thành phố hư cấu tự dựng với khu dân cư, trung tâm, công viên và bãi biển.';
-    $('place').lastElementChild.textContent='Quảng trường Xuân';
+    $('place').lastElementChild.textContent=spawnPark.name;
   }
   scene=city;
   for(const house of homes)interiorScenes.set(house.id,buildInside(renderer,house));
