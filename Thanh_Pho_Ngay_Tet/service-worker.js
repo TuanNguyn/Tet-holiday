@@ -1,5 +1,5 @@
 // Service Worker — Thành Phố Ngày Tết
-const CACHE = 'thanh-pho-ngay-tet-v11';
+const CACHE = 'thanh-pho-ngay-tet-v12';
 const ASSETS = [
   './src/maps/compact-city.js',
   './',
@@ -14,6 +14,7 @@ const ASSETS = [
   './src/core/motion.js',
   './src/core/software.js',
   './src/world.js',
+  './src/skyline.js',
   './data/homes.json',
   './data/quests.json',
   './manifest.json'

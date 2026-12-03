@@ -1,3 +1,4 @@
+import {buildTower,streetTree} from './skyline.js';
 import {Mesh} from './core/engine.js';
 
 import {streets,coast,shoreX,dock,parks} from './maps/bay-layout.js';
@@ -212,34 +213,6 @@ function oldHouse(m,c,signs,{x,z,w=9,d=8,h=4.6,roof='cf8170',wall='f2d2b0',shop,
   }
   solid(c,x,z,w+.42,d+.40,h+1.85);
 }
-function tower(m,c,x,z,w,d,h,palette,rng){
-  const [tint,top,windows]=palette;
-  shadow(m,x+2,z+1,w*.72,d*.72,'bcc6bd');
-  m.box(x,0,z,w+2,.41,d+2,'d5d4c5');
-  m.box(x,0,z,w,h,d,tint,0,top);
-  m.box(x,h-.42,z,w+.55,.44,d+.55,top);
-  m.box(x-w*.16,h,z-d*.12,w*.43,1.35,d*.55,tint,0,top);
-  if(rng()>.43){
-    m.cylinder(x+w*.18,h,z,.064,.06,2.9,'829cad',7);
-    m.sphere(x+w*.18,h+2.9,z,.1,.12,.1,'ffd488',4,6,.6);
-  }
-  for(let floor=2.1;floor<h-.95;floor+=2.05){
-    m.box(x,floor-.19,z,w+.12,.125,d+.12,top);
-    for(let xx=-w/2+.77;xx<w/2-.40;xx+=1.26){
-      const window= rng()>.93?'f2d394':windows;
-      for(const side of [-1,1]){
-        const a=x+xx-.365,b=x+xx+.365,end=z+side*(d/2+.028);
-        m.quad([side===1?a:b,floor,end],[side===1?b:a,floor,end],[side===1?b:a,floor+1,end],[side===1?a:b,floor+1,end],window,window==='f2d394'?.37:.03);
-      }
-    }
-    for(let zz=-d/2+.8;zz<d/2-.4;zz+=1.34)for(const side of [-1,1]){
-      const a=z+zz-.37,b=z+zz+.37,end=x+side*(w/2+.028);
-      m.quad([end,floor,side===1?b:a],[end,floor,side===1?a:b],[end,floor+.98,side===1?a:b],[end,floor+.98,side===1?b:a],windows,.025);
-    }
-  }
-  m.box(x,.38,z+d/2+.065,w*.32,1.56,.16,'7099a5');
-  solid(c,x,z,w+1,d+1,h+1.35);
-}
 function marketStall(m,x,z,tint,angle=0){
   const p=new Mesh([x,0,z],angle);
   p.box(0,0,0,2.81,1.07,1.42,'c08e72');
@@ -376,6 +349,27 @@ export function buildOutside(renderer){
   m.box(mall.x,1,mall.z+7.55,23,5,.15,'87acb4');
   signs.push({x:mall.x,y:7,z:mall.z+7.7,w:18,h:1.3,title:'TRUNG TÂM THƯƠNG MẠI',base:'ac5c51'});
   solid(c,mall.x,mall.z,25,15,8.5);reserved.push([mall.x,mall.z,17]);
+  const skylineRng=random(81081);
+  const styles=['terrace','lens','prism'];
+  function placeTower(x,z,r,h,style){
+    // The helipad extends beyond the body of the lotus tower.
+    const clearance=style==='lotus'?r*1.7:r*1.12;
+    if(!available(x,z,clearance))return false;
+    reserved.push([x,z,clearance+1]);
+    buildTower(m,x,z,r,h,style,Math.floor(skylineRng()*4));
+    solid(c,x,z,r*2,r*2,h+1);
+    return true;
+  }
+  // Place the signatures first so a row of smaller offices cannot crowd them out.
+  for(const [cx,cz,r,h,style] of [
+    [-27,-67,7,63,'lotus'],[-82,-102,8,99,'bundle'],
+    [-42,-137,8,85,'twist'],[-129,-156,8,107,'needle']
+  ]){
+    for(let i=0;i<200;i++){
+      const a=i*2.4,d=Math.sqrt(i)*2.2;
+      if(placeTower(cx+d*Math.cos(a),cz+d*Math.sin(a),r,h,style))break;
+    }
+  }
   // Lots follow the street frontage. Facing the road also breaks up roof lines.
   for(const road of streets.slice(1)){
     let travel=0, next=10, side=1;
@@ -393,8 +387,9 @@ export function buildOutside(renderer){
       const angle=Math.atan2(bx-x,bz-z),lot=new Mesh([x,0,z],angle);
       const boxes=[], labels=[];
       if(tall){
-        tower(lot,boxes,0,0,9+rng()*3,9,15+rng()*26,
-          choose([['a6c5ca','d6e4db','80adbc'],['c9babf','e6d7ce','8fb1c4']],rng),rng);
+        const r=5+2*rng(),height=22+32*rng();
+        buildTower(lot,0,0,r,height,choose(styles,rng),Math.floor(rng()*4));
+        solid(boxes,0,0,2*r,2*r,height+1);
       }else{
         oldHouse(lot,boxes,labels,{x:0,z:0,w:7+rng()*2,d:6,h:3.8+rng()*1.4,
           wall:choose(['efddbb','f2cdbb','d4e1d0','ddcfdf'],rng),
@@ -404,6 +399,28 @@ export function buildOutside(renderer){
       const box=boxes[0],cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
       solid(c,x,z,box.w*cos+box.d*sin,box.w*sin+box.d*cos,box.h);
       if(i%3===0)lightpost(m,(bx+x)/2,(bz+z)/2);
+    }
+  }
+  // Fill the urban core in irregular clusters, leaving street and park buffers.
+  let infill=0;
+  for(let i=0;i<800 && infill<48;i++){
+    const x=-164+skylineRng()*195,z=-202+skylineRng()*158;
+    const radius=3.8+skylineRng()*2.7;
+    if(placeTower(x,z,radius,18+skylineRng()*33,styles[infill%3]))infill++;
+  }
+  for(const road of streets){
+    for(let i=4;i<road.points.length;i+=4){
+      const [x,z]=road.points[i],[ax,az]=road.points[i-1];
+      const len=Math.hypot(x-ax,z-az);
+      for(const side of [-1,1]){
+        const offset=side*(road.width/2+3.1);
+        const tx=x-offset*(z-az)/len,tz=z+offset*(x-ax)/len;
+        if(!available(tx,tz,1.65))continue;
+        const size=.82+skylineRng()*.35;
+        streetTree(m,tx,tz,size,choose(['739f81','83ab87','72a798'],skylineRng));
+        solid(c,tx,tz,.35*size,.35*size,2.65*size);
+        reserved.push([tx,tz,1.65]);
+      }
     }
   }
   for(const [x,z] of [[-76,-20],[-86,-28],[-102,-33]]){
