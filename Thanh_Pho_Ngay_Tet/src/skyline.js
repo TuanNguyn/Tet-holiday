@@ -9,8 +9,9 @@ const palettes=[
 // Stack polygonal floor plates; rotating or offsetting each ring changes the silhouette.
 function shell(m,x,z,r,h,sides,profile,glass){
   let previous;
-  for(let floor=0;floor<=12;floor++){
-    const t=floor/12;
+  const floors=Math.max(3,Math.round(h/3.3));
+  for(let floor=0;floor<=floors;floor++){
+    const t=floor/floors;
     const [scale,angle,shift,depth,lobe=0]=profile(t);
     const ring=Array.from({length:sides},(_,i)=>{
       const a=2*Math.PI*i/sides;
@@ -25,6 +26,7 @@ function shell(m,x,z,r,h,sides,profile,glass){
         const sill=(a,b)=>b.map((v,k)=>v+(a[k]-v)*.07);
         m.quad(next,low,top,end,glass[i%3]);
         m.quad(sill(next,end),sill(low,top),top,end,glass[3]);
+        m.beam(low,top,.065,glass[3]);
       }
     }
     previous=ring;

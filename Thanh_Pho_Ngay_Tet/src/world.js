@@ -180,7 +180,7 @@ function windowShutters(m,x,y,z,w,h){
   m.box(x-w/2-.16,y+.04,z+.068,.24,h+.09,.12,'72988d');
   m.box(x+w/2+.16,y+.04,z+.068,.24,h+.09,.12,'72988d');
 }
-function oldHouse(m,c,signs,{x,z,w=9,d=8,h=4.6,roof='cf8170',wall='f2d2b0',shop,sub}){
+function oldHouse(m,c,signs,{x,z,w=9,d=9,h=7.2,roof='cf8170',wall='f2d2b0',shop,sub}){
   shadow(m,x+.6,z+.5,w*.62,d*.60,'c9bea7');
   m.box(x,0,z,w+.36,.26,d+.36,'dbbfa0');
   m.box(x,.26,z,w,h,d,wall);
@@ -203,7 +203,29 @@ function oldHouse(m,c,signs,{x,z,w=9,d=8,h=4.6,roof='cf8170',wall='f2d2b0',shop,
     planter(m,x+ii*(w/2-.52),front+.59,.58,ii===1?'eaa477':gold);
     lantern(m,x+ii*(w/2-.62),h-.44,front+.57,.29);
   }
-  for(const side of [-1,1])for(const dz of [-1.8,1.1]){
+  // Deep porch, lintels and an upper balcony give the facade a human scale.
+  m.box(x,.20,front+.93,3.25,.12,2.1,'d4c4af');
+  m.box(x,3.05,front+.85,3.8,.18,2.0,wall);
+  for(const side of [-1,1]){
+    m.box(x+side*1.65,.31,front+1.55,.18,2.75,.18,'e6d8bf');
+    m.box(x+side*(w/2-.12),.27,z,.18,h-.06,d+.05,'d9bea5');
+    m.box(x+side*(w/2+.09),.33,z-d/2+.2,.08,h-.35,.08,'8e9e9b');
+  }
+  if(h>6.5){
+    m.box(x,3.55,z,w+.14,.20,d+.14,'dfc6a9');
+    m.box(x,3.72,front+.85,w*.74,.22,1.75,'e1c7a9');
+    for(let xx=-w*.34;xx<=w*.35;xx+=.43)
+      m.box(x+xx,3.94,front+1.60,.055,.95,.055,'6b8381');
+    m.box(x,4.87,front+1.60,w*.75,.07,.08,'6b8381');
+    for(const side of [-1,1])windowShutters(m,x+side*w*.24,4.42,front+.04,1.5,1.7);
+    m.box(x,4.06,front+.06,1.55,2.33,.14,'f2dfbf');
+    m.box(x,4.13,front+.15,1.29,2.10,.08,'6d979d');
+    for(const side of [-1,1])for(const dz of [-d*.29,d*.18]){
+      m.box(x+side*(w/2+.04),4.5,z+dz,.10,1.6,1.55,'eee1c9');
+      m.box(x+side*(w/2+.10),4.59,z+dz,.04,1.4,1.35,'7b9d9b');
+    }
+  }
+  for(const side of [-1,1])for(const dz of [-d*.29,d*.18]){
      m.box(x+side*(w/2+.03),1.14,z+dz,.10,1.25,1.31,'f9e7c5');
      m.box(x+side*(w/2+.09),1.23,z+dz,.05,1.08,1.13,'7a9a94');
   }
@@ -341,8 +363,8 @@ export function buildOutside(renderer){
   }
   for(const h of homes){
     const z=h.z-6.8;
-    oldHouse(m,c,signs,{x:h.x,z,w:9,d:7,h:4.5,roof:h.roof,wall:h.wall,shop:h.house.toLocaleUpperCase('vi')});
-    reserved.push([h.x,z,7]);blossom(m,h.x-5.3,z+2,.65,rng);
+    oldHouse(m,c,signs,{x:h.x,z,w:10,d:9,h:7.2,roof:h.roof,wall:h.wall,shop:h.house.toLocaleUpperCase('vi')});
+    reserved.push([h.x,z,9]);blossom(m,h.x-5.3,z+2,.65,rng);
   }
   const mall={x:-105,z:-184};
   m.box(mall.x,0,mall.z,25,8,15,'e4c8a6');
@@ -383,7 +405,7 @@ export function buildOutside(renderer){
       const tall=road.name==='đại lộ'||road.name==='phố văn phòng';
       const offset=road.width/2+(tall?14:10)+rng()*3;
       const x=bx-side*dz/len*offset,z=bz+side*dx/len*offset;
-      const radius=tall?17:7;
+      const radius=tall?17:10;
       if(!available(x,z,radius))continue;
       reserved.push([x,z,radius]);
       const angle=Math.atan2(bx-x,bz-z),lot=new Mesh([x,0,z],angle);
@@ -393,7 +415,7 @@ export function buildOutside(renderer){
         buildTower(lot,0,0,r,height,choose(styles,rng),Math.floor(rng()*4));
         solid(boxes,0,0,2*r,2*r,height+1);
       }else{
-        oldHouse(lot,boxes,labels,{x:0,z:0,w:7+rng()*2,d:6,h:3.8+rng()*1.4,
+        oldHouse(lot,boxes,labels,{x:0,z:0,w:8+rng()*2,d:9,h:6.8+rng()*1.0,
           wall:choose(['efddbb','f2cdbb','d4e1d0','ddcfdf'],rng),
           roof:choose(['cf8776','a1a4bd','7eaaa8','c38591'],rng)});
       }
@@ -567,6 +589,11 @@ export function avatar(renderer,coat,trim,npc=false){
     part.box(x,-.47,0,.214,.54,.264,npc?'756461':'546579');
     part.box(x,-.58,-.046,.23,.16,.356,npc?'826f60':'eac4a0',0,trim);
   });
+  for(const mesh of [body,...arms,...legs]){
+    for(let i=0;i<mesh.data.length;i+=10){
+      mesh.data[i]*=.74;mesh.data[i+1]*=.74;mesh.data[i+2]*=.74;
+    }
+  }
   return {body:renderer.mesh(body),arms:arms.map(p=>renderer.mesh(p)),legs:legs.map(p=>renderer.mesh(p))};
 }
 
@@ -580,5 +607,5 @@ export function positionAvatar(p,model,clock,moving) {
   }),...model.legs.map((mesh,i)=>{
     const d=step*(i===0?-1:1);
     return {mesh,x:p.x+s*d,y:.59+base+Math.max(0,d)*.23,z:p.z+c*d,angle:look};
-  })];
+  })].map(part=>({...part,x:p.x+(part.x-p.x)*.74,y:part.y*.74,z:p.z+(part.z-p.z)*.74}));
 }

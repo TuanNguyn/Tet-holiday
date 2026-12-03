@@ -15,7 +15,7 @@ const rainContext=rainCanvas.getContext('2d');
 const dialogs=[$('conversation'),$('city-map'),$('help')];
 const touch=matchMedia('(pointer: coarse)');
 const spawn={x:1.9,z:22,angle:-.35};
-const outdoorView={yaw:.18,pitch:.30,distance:42};
+const outdoorView={yaw:.18,pitch:.38,distance:28};
 const insideView={yaw:0,pitch:.72,distance:19};
 const player={...spawn,phase:1.4,y:0,vy:0,grounded:true};
 const camera={...outdoorView,x:spawn.x,z:spawn.z};
@@ -300,7 +300,7 @@ function move(dt){
   const dx=(Math.cos(camera.yaw)*x-Math.sin(camera.yaw)*z)/Math.max(vectorLength,1);
   const dz=(Math.sin(camera.yaw)*x+Math.cos(camera.yaw)*z)/Math.max(vectorLength,1);
   const running=keys.has('ShiftLeft')||keys.has('ShiftRight')||$('run-button').getAttribute('aria-pressed')==='true';
-  const speed=city.modelCity?(home?(running?8:4.5):(running?24:4.5)):home?6.3:running?24:12.3;
+  const speed=running?8:4.5;
   const oldX=player.x,oldZ=player.z;
   const steps=Math.max(1,Math.ceil(speed*dt/.2)), stepSize=speed*dt/steps;
   for(let i=0;i<steps;i++){
