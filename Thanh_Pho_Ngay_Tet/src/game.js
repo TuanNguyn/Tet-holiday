@@ -209,7 +209,7 @@ function locationName(){
     const closest=city.landmarks.reduce((best,p)=>Math.hypot(p.x-player.x,p.z-player.z)<Math.hypot(best.x-player.x,best.z-player.z)?p:best,city.landmarks[0]);
     return Math.hypot(closest.x-player.x,closest.z-player.z)<25?closest.name:'Phan Rang–Tháp Chàm';
   }
-  return landmarks.reduce((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)<
+  return (city.landmarks||landmarks).reduce((a,b)=>Math.hypot(player.x-a.x,player.z-a.z)<
     Math.hypot(player.x-b.x,player.z-b.z)?a:b).name;
 }
 const questChain = [
@@ -436,6 +436,12 @@ function drawMap(surface,large){
   ctx.lineJoin='round';ctx.lineCap='round';
   for(const {points,width} of streets){
     ctx.strokeStyle=width<7?'#c8ab93':'#9eafb0';ctx.lineWidth=X(width)-X(0);
+    ctx.beginPath();ctx.moveTo(X(points[0][0]),Z(points[0][1]));
+    for(const [x,z] of points.slice(1))ctx.lineTo(X(x),Z(z));
+    ctx.stroke();
+  }
+  for(const points of city.accessPaths||[]){
+    ctx.strokeStyle='#c3b9a7';ctx.lineWidth=X(6)-X(0);
     ctx.beginPath();ctx.moveTo(X(points[0][0]),Z(points[0][1]));
     for(const [x,z] of points.slice(1))ctx.lineTo(X(x),Z(z));
     ctx.stroke();

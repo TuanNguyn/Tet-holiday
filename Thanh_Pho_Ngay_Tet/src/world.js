@@ -1,3 +1,4 @@
+import {connectBuildings,nearAccess,districts} from './building-access.js';
 import {buildTower,streetTree} from './skyline.js';
 import {Mesh} from './core/engine.js';
 
@@ -292,7 +293,7 @@ function pier(m,c,x,z){
 }
 
 export function buildOutside(renderer){
-  const m=new Mesh(), c=[], signs=[], rng=random(289393);
+  const m=new Mesh(), c=[], signs=[], buildings=[], rng=random(289393);
   patch(m,0,-32,920,480,'77c5ce',-.14,-1);
   for(let i=1;i<coast.length;i++){
     const [a,z]=coast[i-1],[b,t]=coast[i];
@@ -353,11 +354,12 @@ export function buildOutside(renderer){
   const styles=['terrace','lens','prism'];
   function placeTower(x,z,r,h,style){
     // The helipad extends beyond the body of the lotus tower.
-    const clearance=style==='lotus'?r*1.7:r*1.12;
+    const clearance=r*Math.SQRT2+5;
     if(!available(x,z,clearance))return false;
     reserved.push([x,z,clearance+1]);
     buildTower(m,x,z,r,h,style,Math.floor(skylineRng()*4));
     solid(c,x,z,r*2,r*2,h+1);
+    buildings.push({...c.at(-1),style});
     return true;
   }
   // Place the signatures first so a row of smaller offices cannot crowd them out.
@@ -381,7 +383,7 @@ export function buildOutside(renderer){
       const tall=road.name==='đại lộ'||road.name==='phố văn phòng';
       const offset=road.width/2+(tall?14:10)+rng()*3;
       const x=bx-side*dz/len*offset,z=bz+side*dx/len*offset;
-      const radius=tall?10:7;
+      const radius=tall?17:7;
       if(!available(x,z,radius))continue;
       reserved.push([x,z,radius]);
       const angle=Math.atan2(bx-x,bz-z),lot=new Mesh([x,0,z],angle);
@@ -398,16 +400,21 @@ export function buildOutside(renderer){
       m.add(lot);
       const box=boxes[0],cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
       solid(c,x,z,box.w*cos+box.d*sin,box.w*sin+box.d*cos,box.h);
+      if(tall)buildings.push(c.at(-1));
       if(i%3===0)lightpost(m,(bx+x)/2,(bz+z)/2);
     }
   }
   // Fill the urban core in irregular clusters, leaving street and park buffers.
   let infill=0;
-  for(let i=0;i<800 && infill<48;i++){
-    const x=-164+skylineRng()*195,z=-202+skylineRng()*158;
-    const radius=3.8+skylineRng()*2.7;
+  for(let i=0;i<3200 && infill<48;i++){
+    const x=-185+skylineRng()*220,z=-225+skylineRng()*186;
+    const radius=3.1+skylineRng()*2.0;
     if(placeTower(x,z,radius,18+skylineRng()*33,styles[infill%3]))infill++;
   }
+  for(const [x,z] of [[-76,-20],[-86,-28],[-102,-33]]){
+    marketStall(m,x,z,'ce8070');solid(c,x,z,3,1.8);
+  }
+  const accessPaths=connectBuildings(m,buildings,[...c,...homes.map(h=>({x:h.x,z:h.z,w:.9,d:.9}))]);
   for(const road of streets){
     for(let i=4;i<road.points.length;i+=4){
       const [x,z]=road.points[i],[ax,az]=road.points[i-1];
@@ -415,7 +422,7 @@ export function buildOutside(renderer){
       for(const side of [-1,1]){
         const offset=side*(road.width/2+3.1);
         const tx=x-offset*(z-az)/len,tz=z+offset*(x-ax)/len;
-        if(!available(tx,tz,1.65))continue;
+        if(!available(tx,tz,1.65)||nearAccess(tx,tz,accessPaths))continue;
         const size=.82+skylineRng()*.35;
         streetTree(m,tx,tz,size,choose(['739f81','83ab87','72a798'],skylineRng));
         solid(c,tx,tz,.35*size,.35*size,2.65*size);
@@ -423,16 +430,13 @@ export function buildOutside(renderer){
       }
     }
   }
-  for(const [x,z] of [[-76,-20],[-86,-28],[-102,-33]]){
-    marketStall(m,x,z,'ce8070');solid(c,x,z,3,1.8);
-  }
   pier(m,c,dock.x,dock.z);
   for(let z=-202;z<170;z+=14){
     const x=shoreX(z);palm(m,x-7,z,1+rng()*.3,rng()*6);
     if(z%3===0)parasol(m,x-3,z,'df9982');
   }
   for(const z of [-106,-57,15,64])boat(m,shoreX(z)+15,z,.7+rng(),1.4);
-  return {mesh:renderer.mesh(m),signs:signs.map(s=>renderer.sign(s)),collisions:c};
+  return {mesh:renderer.mesh(m),signs:signs.map(s=>renderer.sign(s)),collisions:c,buildings,accessPaths,landmarks:[...landmarks.filter(l=>l.short!=='CAO TẦNG'),...districts]};
 }
 
 export function buildInside(renderer,home){
